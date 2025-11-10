@@ -11,6 +11,8 @@ terraform {
   source = format("%s/modules/opentofu/proxmox/vms//0.2.0", get_repo_root())
 }
 
+prevent_destroy = true
+
 include "parent" {
   path = find_in_parent_folders("root.hcl")
 }

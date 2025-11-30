@@ -96,7 +96,7 @@ inputs = {
         {
           interface    = "scsi0"
           datastore_id = "local-lvm"
-          size         = 20
+          size         = 50
           cache        = "none"
           discard      = "on"
           file_format  = "raw"

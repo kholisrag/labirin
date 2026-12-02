@@ -122,9 +122,19 @@ fireactions_containerd_thinpool_name: thinpool
 fireactions_containerd_pool_name: "{{ fireactions_containerd_volume_group }}-{{ fireactions_containerd_thinpool_name }}"
 fireactions_containerd_thinpool_size: "95%VG"
 fireactions_containerd_thinpool_metadata_size: 1G
-# Maximum size of a single microVM root device. Runner images are large; 30GB
-# is the Fireactions default and leaves room for Docker layers built in-job.
-fireactions_containerd_base_image_size: "30GB"
+# Maximum size of a single microVM root device. Raised from the Fireactions
+# default of 30GB on 2026-12-02: the runner image is about 10 GB, and the job
+# that builds the next runner image holds that image more than once, so a 1 GB
+# larger image ran it out of disk (fireactions-images#51).
+#
+# A ceiling, not an allocation: the device is thin, and a microVM takes what its
+# job writes (measured at about 600 MiB idle). The thin pool is NOT sized for
+# every microVM filling its device at once, and was not at 30GB either.
+#
+# containerd reads this when it creates a base device, so it reaches a microVM
+# with the next runner image whose layers are not in the pool yet. Check with
+# `df -h /` in a job after a rollout.
+fireactions_containerd_base_image_size: "40GB"
 fireactions_containerd_address: /run/containerd/containerd.sock
 fireactions_containerd_namespace: fireactions
 

@@ -31,6 +31,12 @@ devmapper thin pool (**wiped on first run**), the guest kernel, containerd and
 CNI — each either irreversible on a live host or needing a cold stop to
 recover. None of it is what a pool-config change touches. ADR-0119 §E.
 
+So a merged change to a containerd setting does **not** reach the hosts through
+this apply. `fireactions_containerd_base_image_size` is the example: the
+unattended run goes green and `/etc/containerd/config.toml` keeps its old value.
+Apply those by hand, as in
+[Changing the per-microVM ceiling](../fireactions/README.md#changing-the-per-microvm-ceiling).
+
 The play carries `serial: 1` and `max_fail_percentage: 0` **on the play
 itself**, so one host applies at a time and a failure stops the roll — and a
 run from your laptop gets the same protection. ADR-0119 §D.

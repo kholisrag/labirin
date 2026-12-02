@@ -503,8 +503,10 @@ address, and resolve the name through the host's `/etc/resolv.conf`.
 
 `vm_containerd_disk_size` in the OpenTofu unit is **100 GiB**, cut from 200 GiB
 to buy back allocation on `local-lvm` for Harbor's 300 GiB data disk. The pool
-measured 1.36% used across 4 microVMs, and the per-microVM ceiling is 30 GiB,
-so 100 GiB still covers every pool running at once.
+measured 1.36% used across 4 microVMs. The per-microVM ceiling
+(`fireactions_containerd_base_image_size`) is 40 GiB, raised from 30 GiB on
+2026-12-02 for the job that builds the runner image. It is a thin ceiling: 100
+GiB covers the measured usage, not every microVM filling its device at once.
 
 > [!CAUTION]
 > **LVM cannot shrink a thin volume in place.** Applying a reduction destroys

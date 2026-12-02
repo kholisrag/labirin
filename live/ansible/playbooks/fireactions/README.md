@@ -508,6 +508,32 @@ measured 1.36% used across 4 microVMs. The per-microVM ceiling
 2026-12-02 for the job that builds the runner image. It is a thin ceiling: 100
 GiB covers the measured usage, not every microVM filling its device at once.
 
+### Changing the per-microVM ceiling
+
+Merging a new `fireactions_containerd_base_image_size` is not enough. The
+unattended Semaphore apply runs `--tags fireactions` only, so it never rewrites
+`/etc/containerd/config.toml`. Run the `containerd` tag by hand, one host first:
+
+```bash
+ansible-playbook -i live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/fireactions \
+  live/ansible/playbooks/fireactions/install-fireactions.yaml \
+  --limit fireactions_vm_01 --tags containerd,fireactions --diff
+```
+
+On a host whose thin pool already exists this changes two things: the config
+line, and a containerd restart. The pool and the cached images are left alone
+(measured on 2026-12-02, 30 GiB to 40 GiB, all six hosts). Then drop `--limit`;
+the play's `serial: 1` rolls the rest one at a time. `--check` is no use here:
+it fails at the containerd download task, which depends on a skipped command.
+
+Confirm on a host. Each microVM is one block device of the new size, so a host
+with nine replicas lists nine:
+
+```bash
+sudo grep base_image_size /etc/containerd/config.toml
+lsblk -o SIZE -n -l | sort | uniq -c
+```
+
 > [!CAUTION]
 > **LVM cannot shrink a thin volume in place.** Applying a reduction destroys
 > and recreates the disk empty, which wipes the devmapper pool and every cached

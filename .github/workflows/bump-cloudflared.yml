@@ -1,0 +1,208 @@
+---
+# Opens a pull request when Cloudflare publishes a newer cloudflared than the
+# one pinned in upgrade-cloudflared.yaml, and merges it once its checks pass.
+# It changes one line and never touches a host: no apply, no vault password, no
+# SSH. The merged pin reaches the guest through Semaphore's `cloudflared-apply`
+# schedule - see live/ansible/playbooks/semaphore/README.md.
+#
+# NOBODY REVIEWS THIS BUMP. What stands in for a reviewer is three things: the
+# version must be a plain version string newer than the pin, the pull request's
+# own checks must start and pass on the exact commit being merged, and the
+# Semaphore apply fails red unless the tunnel re-registers after the restart.
+#
+# THIS IS THE ONE WORKFLOW HERE THAT HOLDS A SECRET: the kholisrag-content-bumper
+# GitHub App's key, used to push one branch, open one pull request and merge
+# it. The default GITHUB_TOKEN could do all three, but a pull request it opens
+# does not trigger the Lint workflow, so the bump would arrive unchecked.
+name: Bump cloudflared
+
+on:
+  schedule:
+    # Daily, off the hour. Cloudflare's apt repository carries ONLY the newest
+    # version, so a stale pin is not merely old - it names a package that can
+    # no longer be installed on a fresh guest.
+    #
+    # 19:17 UTC sits just ahead of Semaphore's `cloudflared-apply` schedule at
+    # 20:30 UTC (03:30 WIB), so a bump merged here is applied the same night,
+    # at the quietest hour for a tunnel restart.
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+
+# Read-only, and used only to WATCH the pull request's checks. Every write goes
+# through the app token minted below.
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  PIN_FILE: live/ansible/playbooks/cloudflared/upgrade-cloudflared.yaml
+  BUMP_BRANCH: chore/cloudflared-version
+  # amd64 is what the guest runs. The apt repository, not the GitHub release
+  # list, is the source: a release can exist hours before its .deb does, and
+  # the playbook installs the .deb.
+  PACKAGES_URL: https://pkg.cloudflare.com/cloudflared/dists/any/main/binary-amd64/Packages
+  UPSTREAM_REPO: https://github.com/cloudflare/cloudflared
+
+jobs:
+  bump:
+    name: open, check and merge the bump pull request
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the pin with the apt repository
+        id: versions
+        run: |
+          set -euo pipefail
+
+          pinned="$(sed -n 's/^ *cloudflared_version_target: "\(.*\)"$/\1/p' "$PIN_FILE")"
+          latest="$(curl -fsSL --retry 3 --max-time 30 "$PACKAGES_URL" \
+            | awk '$1 == "Version:" { print $2 }' | sort -V | tail -n 1)"
+
+          # Both values end up in a branch, a commit message and a sed
+          # expression. Anything that is not a plain version stops here.
+          for v in "$pinned" "$latest"; do
+            if ! printf '%s' "$v" | grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$'; then
+              echo "::error::unexpected version string: '${v}'"
+              exit 1
+            fi
+          done
+
+          echo "pinned=${pinned}" >> "$GITHUB_OUTPUT"
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+
+          # Newer only. If the pin is somehow ahead of the repository, a
+          # "bump" would be a downgrade to argue about, not to automate.
+          newest="$(printf '%s\n%s\n' "$pinned" "$latest" | sort -V | tail -n 1)"
+          if [ "$pinned" != "$latest" ] && [ "$newest" = "$latest" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "pin ${pinned} -> ${latest}"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "pin ${pinned} is current (apt repository has ${latest})"
+          fi
+
+      - name: Mint a token for the content-bumper app
+        if: steps.versions.outputs.changed == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          # Either the app's client id or its numeric app id works here.
+          client-id: ${{ secrets.CONTENT_BUMPER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CONTENT_BUMPER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Push the branch and open or update the pull request
+        if: steps.versions.outputs.changed == 'true'
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          PINNED: ${{ steps.versions.outputs.pinned }}
+          LATEST: ${{ steps.versions.outputs.latest }}
+        run: |
+          set -euo pipefail
+
+          sed -i "s/^\( *cloudflared_version_target: \)\"${PINNED}\"\$/\1\"${LATEST}\"/" "$PIN_FILE"
+          git diff --quiet -- "$PIN_FILE" && { echo "::error::the pin line did not change"; exit 1; }
+
+          bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+          title="chore(cloudflared): target ${LATEST}"
+          git checkout -B "$BUMP_BRANCH"
+          git commit --quiet -m "$title" -- "$PIN_FILE"
+
+          # Forced on purpose: the branch is always exactly one commit on top
+          # of main, so a newer release replaces the open bump instead of
+          # stacking a second pull request beside it.
+          gh auth setup-git
+          git push --force origin "HEAD:refs/heads/${BUMP_BRANCH}"
+
+          body="$(cat <<EOF
+          Bumps \`cloudflared_version_target\`. One line changes.
+
+          | | Version |
+          | --- | --- |
+          | old | \`${PINNED}\` |
+          | new | \`${LATEST}\` |
+
+          Release notes: ${UPSTREAM_REPO}/releases/tag/${LATEST} - and read
+          ${UPSTREAM_REPO}/blob/master/CHANGES.md for breaking changes between the two.
+
+          **Rollout:** merged by this automation once the checks pass, then reaches the guest at the next Semaphore \`cloudflared-apply\` schedule (20:30 UTC), or a manual run of that template. The apply restarts the tunnel, then fails unless the edge connections come back.
+
+          **Rollback:** reverting this line is not enough. Cloudflare's apt repository carries only the newest version, so the old one has to be installed from its release \`.deb\` by hand.
+
+          Opened by automation when the apt repository moved. A newer release updates this pull request in place. To stop the merge, close this pull request - the next daily run reopens it.
+          EOF
+          )"
+
+          number="$(gh pr list --head "$BUMP_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BUMP_BRANCH" --title "$title" --body "$body"
+            number="$(gh pr list --head "$BUMP_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          fi
+          [ -n "$number" ] || { echo "::error::could not find the pull request just opened"; exit 1; }
+
+          {
+            echo "number=${number}"
+            echo "head_sha=$(git rev-parse HEAD)"
+            echo "title=${title}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the pull request's checks
+        if: steps.versions.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+
+          # A check has to START before it can pass. `gh pr checks` on a commit
+          # with no checks yet is indistinguishable from one that will never
+          # have any, and merging in that state is merging unchecked - so wait
+          # for the first one to appear, and stop here if none does.
+          started=0
+          for _ in $(seq 1 30); do
+            started="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs" --jq '.total_count')"
+            [ "$started" -gt 0 ] && break
+            sleep 10
+          done
+          if [ "$started" -eq 0 ]; then
+            echo "::error::no check started on ${HEAD_SHA} within 5 minutes - leaving #${NUMBER} open rather than merging it unchecked"
+            exit 1
+          fi
+
+          gh pr checks "$NUMBER" --watch --fail-fast --interval 15
+
+      - name: Merge
+        if: steps.versions.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          TITLE: ${{ steps.pr.outputs.title }}
+        run: |
+          set -euo pipefail
+
+          # --match-head-commit: merge the commit whose checks were watched, and
+          # nothing pushed to the branch since.
+          gh pr merge "$NUMBER" --squash \
+            --match-head-commit "$HEAD_SHA" \
+            --subject "${TITLE} (#${NUMBER})"

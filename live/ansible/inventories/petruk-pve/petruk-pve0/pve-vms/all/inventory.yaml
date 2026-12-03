@@ -5,7 +5,7 @@ all_vms:
       ansible_user: ansible
       ansible_python_interpreter: /usr/bin/python3
     cloudflared_vm:
-      ansible_host: petruk-pve0-cloudflared
+      ansible_host: cloudflared.internal.khol.is
       ansible_user: ansible
       ansible_python_interpreter: /usr/bin/python3
     opnsense_vm:

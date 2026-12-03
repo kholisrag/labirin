@@ -2,6 +2,12 @@ cloudflared_all:
   vars:
     ansible_python_interpreter: /usr/bin/python3
   hosts:
+    # A RESOLVABLE NAME, NOT AN ~/.ssh/config ALIAS. This used to read
+    # `petruk-pve0-cloudflared`, a Host stanza on one laptop. The unattended
+    # upgrade runs from the Semaphore container, which has no ssh_config, so
+    # the name is DNS now: an A record under unbound_hosts in
+    # ../../../../../playbooks/opnsense/vars/vault.yaml. Same change, same
+    # reason, as ../fireactions/inventory.yaml.
     cloudflared_vm:
-      ansible_host: petruk-pve0-cloudflared
+      ansible_host: cloudflared.internal.khol.is
       ansible_user: ansible

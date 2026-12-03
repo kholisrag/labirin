@@ -3,7 +3,13 @@
   hosts: all
   become: true
   vars:
-    cloudflared_version_target: "2026.7.3"
+    # Bumped by .github/workflows/bump-cloudflared.yml, which opens a pull
+    # request when Cloudflare's apt repository moves. That workflow matches
+    # this line's exact shape - keep the key name and the double quotes.
+    cloudflared_version_target: "2026.12.0"
+    # cloudflared binds its metrics server to the first free port in
+    # 20241-20245 when --metrics is not set. On this guest that is 20241.
+    cloudflared_metrics_port: 20241
 
   tasks:
     - name: Update apt cache
@@ -17,6 +23,11 @@
         state: present
       notify: Restart cloudflared service
 
+    # Restart here rather than at the end of the play, so the readiness check
+    # below is looking at the new process.
+    - name: Restart cloudflared now if the package changed
+      ansible.builtin.meta: flush_handlers
+
     - name: Display cloudflared version
       ansible.builtin.command: cloudflared --version
       register: cloudflared_version
@@ -25,6 +36,28 @@
     - name: Show installed version
       ansible.builtin.debug:
         msg: "Cloudflared version: {{ cloudflared_version.stdout }}"
+
+    # `systemctl is-active` only proves the process started. /ready answers 200
+    # with a connection count once the tunnel is registered with the edge, and
+    # 503 until then - so an upgrade that leaves the tunnel down fails the run
+    # instead of going green. This is what makes the unattended Semaphore apply
+    # safe to leave alone.
+    - name: Wait for the tunnel to register with the edge
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ cloudflared_metrics_port }}/ready"
+        return_content: true
+      register: cloudflared_ready
+      # The body is JSON served as text/plain, so `uri` does not fill `.json`.
+      until: >-
+        cloudflared_ready.status | default(0) == 200
+        and ((cloudflared_ready.content | from_json).readyConnections | default(0) | int) > 0
+      retries: 12
+      delay: 5
+      changed_when: false
+
+    - name: Show tunnel readiness
+      ansible.builtin.debug:
+        msg: "Tunnel ready with {{ (cloudflared_ready.content | from_json).readyConnections }} edge connections"
 
   handlers:
     - name: Restart cloudflared service

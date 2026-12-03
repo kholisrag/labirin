@@ -173,6 +173,62 @@ repository that has not changed — nothing fires, nothing goes red — so the
 second schedule bounds that at 24 hours. It costs one idempotent `changed=0`
 run a day. ADR-0125 §F.
 
+## The cloudflared apply
+
+A second, smaller apply on the same Semaphore: it runs
+`../cloudflared/upgrade-cloudflared.yaml` so a merged version bump reaches the
+tunnel guest without a person at a terminal. The bump itself is opened by
+`.github/workflows/bump-cloudflared.yml` as the `kholisrag-content-bumper` app,
+once a day, when Cloudflare's apt repository carries a newer version than the
+pin - and **merged by the same workflow** once the pull request's checks pass.
+Nobody reviews it. The workflow refuses to merge a commit no check ran on, and
+the readiness assert below is what catches a release that breaks the tunnel.
+
+**It is a daily schedule and has no gate.** The play is idempotent — on an
+unchanged pin it is one `changed=0` run and the tunnel is not restarted — so
+one run a day keeps the task history readable without a second gate script.
+The bump workflow runs at 19:17 UTC and this schedule at 20:30 UTC (03:30 WIB),
+so a bump is normally applied the night it merges; run the template by hand to
+skip the wait.
+
+**The apply restarts the only tunnel connector.** The edge connections drop for
+a few seconds. The play then polls cloudflared's `/ready` endpoint and fails
+unless they come back, so a broken upgrade shows as a red task rather than a
+green one. Pick the schedule hour with that in mind.
+
+What it needs outside Semaphore, both already in place:
+
+1. **A resolvable name for the guest.** The Semaphore container has no
+   `ssh_config`, so the cloudflared inventory names an A record from
+   `unbound_hosts` in `../opnsense/vars/vault.yaml` rather than an alias - the
+   same fix the fireactions inventory needed.
+2. **A key the guest accepts.** A dedicated key, `semaphore-cloudflared`, whose
+   public half is in the `ansible` user's `authorized_keys` on the guest. It is
+   not the fireactions key: one stolen key should not open both.
+
+In Semaphore:
+
+| What | Value |
+| --- | --- |
+| Key Store, SSH Key | `cloudflared-ansible` - the private half of that key |
+| Inventory `cloudflared` | type *File*, `live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/cloudflared/inventory.yaml`, SSH key `cloudflared-ansible` |
+| Template `cloudflared-apply` | App *Ansible*, playbook `live/ansible/playbooks/cloudflared/upgrade-cloudflared.yaml`, that inventory, no environment, vault `labirin-vault` with the name left blank |
+| Schedule `cloudflared-apply` | `30 20 * * *` |
+
+**The vault entry is required even though this play decrypts nothing.**
+`ansible.cfg` names `vault_password_file = ./.vault_pass`, which is absent from
+Semaphore's clone. With a vault secret on the command line that is a warning;
+with none it is a hard error and the task dies before the first play. Measured
+on the template's first run, not assumed.
+
+`SEMAPHORE_MAX_PARALLEL_TASKS=1` is shared, so this apply queues behind a
+running fireactions roll rather than overlapping it.
+
+**A stale pin fails the apply rather than downgrading.** Cloudflare's apt
+repository carries only the newest version. If the guest is upgraded by hand
+past the pin, the next run asks apt for a version that no longer exists and
+goes red until the bump pull request is merged.
+
 ## Verifying
 
 ```bash

@@ -87,6 +87,33 @@ dig +short @192.168.3.102 <name>.<internal-domain>   # the truth
 sudo dscacheutil -flushcache                         # then the OS agrees
 ```
 
+**The home router forwards the internal zone too.** The OpenWrt router at
+192.168.3.1 hands itself out as the DHCP resolver, and its dnsmasq sends the
+internal zone to Unbound. Without that, a device that never got the
+`/etc/resolver` file above, or one running Cloudflare WARP (whose Local Domain
+Fallback goes to the DHCP resolver and cannot name a server on the Free
+client), gets an empty answer from Cloudflare's public DNS. Two settings, set
+on 2026-12-16 and lost on a router reset or reflash:
+
+```bash
+ssh root@192.168.3.1
+uci add_list dhcp.@dnsmasq[0].server='/<internal-domain>/192.168.3.102'
+uci add_list dhcp.@dnsmasq[0].rebind_domain='<internal-domain>'
+uci commit dhcp && /etc/init.d/dnsmasq restart
+dig +short @192.168.3.1 <name>.<internal-domain>   # must match @192.168.3.102
+```
+
+`rebind_domain` is the half that is easy to miss: dnsmasq's rebind protection
+drops upstream answers that point at private addresses, so the forward alone
+still returns nothing. Check with `uci show dhcp.@dnsmasq[0]` before adding,
+since `add_list` appends a duplicate rather than replacing one.
+
+> [!WARNING]
+> **Do not put a wildcard record on the parent public zone.** On 2026-12-09 a
+> `*` CNAME there, for a hosted-portal custom domain, shadowed the internal zone
+> for every resolver that asked Cloudflare: internal names answered with the
+> provider's load balancer instead of the homelab. It was removed on 2026-12-16.
+
 ### 2. The virtualenv, at `.labirin_venv`
 
 Not optional, and not swappable for a system Ansible: the playbooks hardcode
@@ -181,5 +208,8 @@ Deliberately **not** managed, recorded so a drift scan does not re-raise them:
 - **RustFS buckets.** No Ansible module speaks SigV4 without pulling in
   `amazon.aws` and boto3, and a bucket is not worth a hand-rolled signing
   implementation — see [rustfs](playbooks/rustfs/README.md).
+- **The OpenWrt home router.** Its two dnsmasq settings for the internal zone
+  are recorded in [Split DNS](#1-split-dns-for-the-internal-zone) and applied by
+  hand; one router is not worth an inventory and SSH-key bootstrap.
 - **This bootstrap section.** Chicken-and-egg: a playbook that configures the
   workstation cannot run before the workstation can run playbooks.

@@ -6,7 +6,7 @@
     # Bumped by .github/workflows/bump-cloudflared.yml, which opens a pull
     # request when Cloudflare's apt repository moves. That workflow matches
     # this line's exact shape - keep the key name and the double quotes.
-    cloudflared_version_target: "2026.12.1"
+    cloudflared_version_target: "2026.12.2"
     # cloudflared binds its metrics server to the first free port in
     # 20241-20245 when --metrics is not set. On this guest that is 20241.
     cloudflared_metrics_port: 20241

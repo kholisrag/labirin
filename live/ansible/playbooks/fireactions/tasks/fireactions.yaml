@@ -154,3 +154,29 @@
       with a scope, and each scope needs its own installation of the App.
   tags:
     - fireactions
+
+# Fireactions pulls each new runner image and never deletes the old one, so every
+# tag a roll leaves behind stays unpacked in the thin pool, 10 GB and more each.
+# On 2026-12-18 that filled the pool on all six hosts: fireactions-01's went to
+# error mode with needs_check, and image builds on the others failed with
+# corrupt layers mid-unpack. Keep only the images the pools name; the rest
+# re-pull from Harbor if a revert needs them.
+- name: Prune runner images no pool names
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      for ref in $("$CTR" --address "$ADDR" -n "$NS" images ls -q); do
+        case " $KEEP " in *" $ref "*) continue ;; esac
+        "$CTR" --address "$ADDR" -n "$NS" images rm --sync "$ref" >/dev/null
+        echo "pruned $ref"
+      done
+    executable: /bin/bash
+  environment:
+    CTR: "{{ fireactions_bin_dir }}/ctr"
+    ADDR: "{{ fireactions_containerd_address }}"
+    NS: "{{ fireactions_containerd_namespace }}"
+    KEEP: "{{ fireactions_pools | map(attribute='runner') | map(attribute='image') | unique | join(' ') }}"
+  register: fireactions_image_prune
+  changed_when: fireactions_image_prune.stdout | length > 0
+  tags:
+    - fireactions

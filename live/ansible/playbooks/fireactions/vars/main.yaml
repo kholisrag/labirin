@@ -156,6 +156,12 @@ fireactions_metrics_enabled: true
 # Bound to the LAN address so Prometheus can scrape /metrics from elsewhere.
 fireactions_metrics_address: 0.0.0.0:8081
 fireactions_log_level: info
+# How long a restart waits for the host's busy runners (the drain handler in
+# install-fireactions.yaml). An hour covers fireactions-images' own image
+# build, the longest job on these pools at ~40 min; a job still running after
+# it is killed, as before the drain existed. Hosts drain one at a time, so a
+# full roll can take up to six times this.
+fireactions_drain_timeout_seconds: 3600
 
 # --------------------------------------------
 # GitHub

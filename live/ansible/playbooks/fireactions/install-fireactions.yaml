@@ -40,6 +40,29 @@
     - ../harbor/vars/vault.yaml
 
   handlers:
+    # Runs ahead of every Fireactions restart, which stops every microVM on
+    # the host and used to kill the CI jobs on them at each image roll. It
+    # stops the host taking jobs and waits for the running ones, so with
+    # `serial: 1` only one host drains at a time. files/fireactions-drain.sh
+    # says how; it never fails the play, and the restart follows regardless.
+    # Async because an hour of silence is longer than an SSH session should
+    # be trusted to stay up.
+    - name: Drain Fireactions before its restart
+      ansible.builtin.command:
+        argv:
+          - "{{ fireactions_bin_dir }}/fireactions-drain"
+          - "{{ fireactions_github_organization }}"
+          - "{{ fireactions_drain_timeout_seconds }}"
+      environment:
+        FIREACTIONS_BIN: "{{ fireactions_bin_dir }}/fireactions"
+        FIREACTIONS_ENDPOINT: "{{ fireactions_bind_address }}"
+        FIREACTIONS_CONFIG: "{{ fireactions_config_file }}"
+      async: "{{ fireactions_drain_timeout_seconds | int + 600 }}"
+      poll: 15
+      changed_when: true
+      listen: Restart fireactions
+      when: fireactions_service_unit_exists | default(false) | bool
+
     - name: Restart containerd
       ansible.builtin.systemd_service:
         name: containerd

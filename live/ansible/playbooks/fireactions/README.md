@@ -542,9 +542,10 @@ lsblk -o SIZE -n -l | sort | uniq -c
 Do it one host at a time so the other keeps serving CI:
 
 ```bash
-# 1. Drain host 01 - scale its pools to zero and wait for jobs to finish
-ssh petruk-pve0-fireactions-01 'sudo fireactions pools ls'
-ssh petruk-pve0-fireactions-01 'sudo systemctl stop fireactions'
+# 1. Drain host 01 - pause its pools, release idle runners, wait for busy ones
+#    (see "Restarts drain first" under Upgrading)
+ssh fireactions-01.internal.khol.is 'sudo fireactions-drain oprek-sh 3600'
+ssh fireactions-01.internal.khol.is 'sudo systemctl stop fireactions'
 
 # 2. Recreate the disk
 cd live/opentofu/proxmox/petruk-pve/petruk-pve0/vms/fireactions
@@ -687,6 +688,35 @@ fireactions`. The config is validated with `fireactions validate` before it is
 written, so a schema change in a new release fails the run instead of leaving a
 broken service. See the
 [upgrade guide](https://fireactions.io/latest/user-guide/upgrade-guide/).
+
+### Restarts drain first
+
+Every Fireactions restart stops every microVM on the host, and a runner image
+bump, a config change or a version bump all restart it. Before the restart,
+the `Drain Fireactions before its restart` handler runs
+`files/fireactions-drain.sh` (installed as `fireactions-drain`):
+
+1. `fireactions pools pause` on every pool, so no new microVM boots.
+2. For each microVM, delete its runner through the GitHub API. GitHub refuses
+   with 422 while the runner is running a job, so the delete only ever removes
+   idle runners; a removed runner exits and its microVM reboots away.
+3. Retry every 15 s until no busy runner is left, or until
+   `fireactions_drain_timeout_seconds` (an hour) passes.
+
+Then the restart runs as before and un-pauses the pools. With `serial: 1`,
+only one host is out of the pool at a time. The script never fails the play: on
+a timeout or an error it logs it and the restart kills what is left, which is
+what every restart did before.
+
+Two Fireactions behaviours rule out the simpler ways to do this. `pools scale`
+down stops whichever microVM it picks, busy or not. And `pools pause` alone
+leaves idle runners registered, still taking jobs that the restart would kill.
+
+To see what a drain would do without changing anything:
+
+```bash
+ssh fireactions-01.internal.khol.is 'sudo FIREACTIONS_DRAIN_DRY_RUN=1 fireactions-drain oprek-sh 0'
+```
 
 When upstream releases a new version, rebase the fork onto that tag, tag it
 `vX.Y.Z-personal.1`, and let the fork's release workflow publish the assets —

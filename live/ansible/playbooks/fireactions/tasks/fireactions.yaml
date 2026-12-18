@@ -56,6 +56,18 @@
         state: absent
       when: fireactions_tmp.path is defined
 
+# Called by the "Drain Fireactions before its restart" handler, so it has to be
+# in place before handlers flush.
+- name: Install the Fireactions drain script
+  ansible.builtin.copy:
+    src: fireactions-drain.sh
+    dest: "{{ fireactions_bin_dir }}/fireactions-drain"
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - fireactions
+
 # --------------------------------------------
 # Host networking
 # --------------------------------------------

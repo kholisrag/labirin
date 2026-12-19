@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Fireactions microVM egress isolation nftables rules
+After=network-pre.target
+Before=fireactions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/fireactions-egress.nft
+ExecReload=/usr/sbin/nft -f /etc/nftables.d/fireactions-egress.nft
+ExecStop=/usr/sbin/nft delete table inet fireactions_egress
+
+[Install]
+WantedBy=multi-user.target

@@ -10,7 +10,7 @@ location ^~ / {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header REMOTE-HOST $remote_addr;
     # Harbor builds absolute URLs (token endpoint, blob redirects) from these.
     # Without X-Forwarded-Proto it hands clients http:// URLs for a site the

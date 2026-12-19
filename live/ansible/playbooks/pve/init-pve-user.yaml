@@ -60,9 +60,10 @@
     - name: Create API token for User if it does not exist
       ansible.builtin.command: >
         pvesh create /access/users/{{ item.username }}/token/{{ item.token_name }}
-        --privsep 0
+        --privsep 1
         --output-format json
       loop: "{{ pve_users }}"
+      no_log: true
       register: token_output
       when: >
         item.token_name not in
@@ -86,29 +87,12 @@
             'secret': (item.stdout | from_json).value
           }] }}
       loop: "{{ token_output.results }}"
+      no_log: true
       when: not item.skipped | default(false) and item.rc == 0
 
-    - name: Display API token information
+    - name: Display API token IDs (secrets written directly to SOPS-encrypted tokens.enc.yaml)
       ansible.builtin.debug:
-        msg:
-          - "===================================================="
-          - "IMPORTANT: Save these credentials securely!"
-          - "===================================================="
-          - ""
-          - "API Token ID: {{ item.username }}!{{ item.token_name }}"
-          - >-
-            API Token Secret: {{ (token_secrets | selectattr('username', 'equalto', item.username) |
-            map(attribute='secret') | first) |
-            default('Token already exists - check Proxmox UI or delete and recreate') }}
-          - ""
-          - "Export these as environment variables:"
-          - "export PM_API_TOKEN_ID='{{ item.username }}!{{ item.token_name }}'"
-          - >-
-            export PM_API_TOKEN_SECRET="{{ (token_secrets |
-            selectattr('username', 'equalto', item.username) |
-            map(attribute='secret') | first) | default('<token_secrets>') }}"
-          - ""
-          - "===================================================="
+        msg: "API Token ID: {{ item.username }}!{{ item.token_name }} (secret stored in secrets/tokens.enc.yaml)"
       loop: "{{ pve_users }}"
 
     - name: Verify user and role configuration
@@ -151,12 +135,18 @@
         - name: Check if token exists and upsert
           ansible.builtin.shell: |
             set -o pipefail
-            if yq eval '.pve_tokens[] | select(.name == "{{ item.token_name }}")' {{ tokens_file }} | grep -q .; then
-              yq eval '(.pve_tokens[] | select(.name == "{{ item.token_name }}").token) = "{{ item.secret }}"' -i {{ tokens_file }}
+            if yq eval '.pve_tokens[] | select(.name == env(TOKEN_NAME))' {{ tokens_file }} | grep -q .; then
+              yq eval '(.pve_tokens[] | select(.name == env(TOKEN_NAME)).token) = env(TOKEN_SECRET)' -i {{ tokens_file }}
             else
-              yq eval '.pve_tokens += [{"name": "{{ item.token_name }}", "token": "{{ item.secret }}"}]' -i {{ tokens_file }}
+              yq eval '.pve_tokens += [{"name": env(TOKEN_NAME), "token": env(TOKEN_SECRET)}]' -i {{ tokens_file }}
             fi
+          args:
+            executable: /bin/bash
+          environment:
+            TOKEN_NAME: "{{ item.token_name }}"
+            TOKEN_SECRET: "{{ item.secret }}"
           loop: "{{ hostvars['petruk_pve0'].token_secrets }}"
+          no_log: true
           when: item.secret != ''
           changed_when: true
 
@@ -167,11 +157,11 @@
               --encrypt {{ tokens_file }}
           changed_when: true
 
+        - name: Display success message
+          ansible.builtin.debug:
+            msg: "Successfully updated {{ tokens_enc_file }} with new tokens"
+      always:
         - name: Remove decrypted tokens file
           ansible.builtin.file:
             path: "{{ tokens_file }}"
             state: absent
-
-        - name: Display success message
-          ansible.builtin.debug:
-            msg: "Successfully updated {{ tokens_enc_file }} with new tokens"

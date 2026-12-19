@@ -81,13 +81,18 @@ UPLOAD_DATA=$(cat <<EOF
 EOF
 )
 
-# Upload certificate to 1Panel
+# Upload certificate to 1Panel via stdin so the TLS private key is never
+# exposed in /proc/<pid>/cmdline.
 log "Uploading to: $UPLOAD_URL"
-UPLOAD_RESPONSE=$(curl -k -s -X POST "$UPLOAD_URL" \
-    -H "1Panel-Token: $TOKEN" \
-    -H "1Panel-Timestamp: $TIMESTAMP" \
-    -H "Content-Type: application/json" \
-    -d "$UPLOAD_DATA")
+CURL_ARGS=(-sS -X POST "$UPLOAD_URL"
+    -H "1Panel-Token: $TOKEN"
+    -H "1Panel-Timestamp: $TIMESTAMP"
+    -H "Content-Type: application/json"
+    --data-binary @-)
+{% if onepanel_ssl_uploader_insecure | default(false) | bool %}
+CURL_ARGS=(-k "${CURL_ARGS[@]}")
+{% endif %}
+UPLOAD_RESPONSE=$(printf '%s' "$UPLOAD_DATA" | curl "${CURL_ARGS[@]}")
 
 log "Response: $UPLOAD_RESPONSE"
 
@@ -99,6 +104,6 @@ elif echo "$UPLOAD_RESPONSE" | grep -q '"code":' ; then
     log "✗ Certificate upload failed!"
     exit 1
 else
-    log "⚠ Upload completed with unknown status"
-    exit 0
+    log "✗ Upload returned unknown status; failing closed"
+    exit 1
 fi

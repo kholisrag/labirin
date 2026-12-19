@@ -4,7 +4,9 @@
 # ============================================
 # Each microVM gets its own network namespace. The chain is:
 #   bridge          - veth into fireactions-br0, NAT'ed out of the host
-#   firewall        - isolates the microVM from the host and its neighbours
+#   firewall        - adds CNI-FORWARD allow rules (does NOT isolate host/LAN;
+#                     actual microVM egress isolation is enforced by
+#                     tasks/egress-firewall.yaml via nftables)
 #   tc-redirect-tap - mirrors the veth onto the tap device Firecracker needs
 # ============================================
 

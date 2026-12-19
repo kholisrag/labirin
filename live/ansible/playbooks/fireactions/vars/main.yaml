@@ -148,13 +148,23 @@ fireactions_cni_bridge: fireactions-br0
 fireactions_cni_subnet: 192.168.128.0/23
 fireactions_cni_mtu: 1500
 
+# Host-level nftables egress allowlist for microVMs on fireactions-br0.
+# All other RFC1918/link-local destinations and host-local ports are dropped
+# so a compromised CI job cannot reach internal homelab services directly.
+fireactions_egress_firewall_enabled: true
+fireactions_egress_allowed_dns:
+  - 10.10.1.1
+fireactions_egress_allowed_https:
+  - 10.10.99.10
+
 # --------------------------------------------
 # Fireactions server
 # --------------------------------------------
 fireactions_bind_address: 127.0.0.1:8080
 fireactions_metrics_enabled: true
-# Bound to the LAN address so Prometheus can scrape /metrics from elsewhere.
-fireactions_metrics_address: 0.0.0.0:8081
+# Bound to the host's LAN IP (not 0.0.0.0) so Prometheus can scrape /metrics
+# while microVMs on fireactions-br0 cannot reach it.
+fireactions_metrics_address: "{{ ansible_facts['default_ipv4']['address'] }}:8081"
 fireactions_log_level: info
 
 # --------------------------------------------

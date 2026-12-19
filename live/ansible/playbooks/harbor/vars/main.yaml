@@ -166,12 +166,16 @@ harbor_registries:
     description: Docker Hub upstream
     access_key: "{{ vault_harbor_dockerhub_username | default('') }}"
     access_secret: "{{ vault_harbor_dockerhub_token | default('') }}"
+  # Kept anonymous-only on purpose: the `ghcr` proxy-cache project is public,
+  # so attaching a personal classic PAT (`read:packages`) would allow any
+  # unauthenticated LAN host or CI microVM to pull private GHCR images readable
+  # by that account.
   - name: ghcr
     type: github-ghcr
     url: https://ghcr.io
-    description: GitHub Container Registry upstream
-    access_key: "{{ vault_harbor_ghcr_username | default('') }}"
-    access_secret: "{{ vault_harbor_ghcr_token | default('') }}"
+    description: GitHub Container Registry upstream (anonymous public pulls only)
+    access_key: ""
+    access_secret: ""
   # NOT type `quay`, even though that adapter exists and Harbor's docs list
   # Quay as supported. Proxy cache projects are additionally gated on
   # PERMITTED_REGISTRY_TYPES_FOR_PROXY_CACHE, which in 2.15 is:

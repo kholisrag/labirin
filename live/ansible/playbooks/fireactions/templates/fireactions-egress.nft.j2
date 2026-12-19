@@ -1,0 +1,51 @@
+# {{ ansible_managed }}
+# Host-level egress isolation for Fireactions microVMs on {{ fireactions_cni_bridge }}.
+# The CNI `firewall` plugin only inserts CNI-FORWARD ALLOW rules and does not
+# block microVMs from reaching the host or other RFC1918 homelab services.
+
+table inet fireactions_egress
+delete table inet fireactions_egress
+
+table inet fireactions_egress {
+    set allowed_dns {
+        type ipv4_addr
+        elements = { {{ fireactions_egress_allowed_dns | join(', ') }} }
+    }
+
+    set allowed_https {
+        type ipv4_addr
+        elements = { {{ fireactions_egress_allowed_https | join(', ') }} }
+    }
+
+    set private_nets {
+        type ipv4_addr
+        flags interval
+        elements = {
+            10.0.0.0/8,
+            172.16.0.0/12,
+            192.168.0.0/16,
+            169.254.0.0/16
+        }
+    }
+
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "{{ fireactions_cni_bridge }}" ct state established,related accept
+        iifname "{{ fireactions_cni_bridge }}" meta l4proto icmp accept
+        iifname "{{ fireactions_cni_bridge }}" udp dport 67 accept
+        iifname "{{ fireactions_cni_bridge }}" drop
+    }
+
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "{{ fireactions_cni_bridge }}" ct state established,related accept
+        # Block microVM-to-microVM east-west traffic across the bridge
+        iifname "{{ fireactions_cni_bridge }}" oifname "{{ fireactions_cni_bridge }}" drop
+        # Explicit allowlist for internal DNS and 1Panel HTTPS (Harbor/Athens/gha-cache)
+        iifname "{{ fireactions_cni_bridge }}" ip daddr @allowed_dns udp dport 53 accept
+        iifname "{{ fireactions_cni_bridge }}" ip daddr @allowed_dns tcp dport 53 accept
+        iifname "{{ fireactions_cni_bridge }}" ip daddr @allowed_https tcp dport 443 accept
+        # Block all other RFC1918 and link-local destinations (homelab LAN, PVE, OPNsense)
+        iifname "{{ fireactions_cni_bridge }}" ip daddr @private_nets drop
+    }
+}

@@ -9,12 +9,10 @@ Wants=network-online.target
 User={{ monitoring_node_exporter_user }}
 Group={{ monitoring_node_exporter_user }}
 Type=simple
-# ALL INTERFACES, DELIBERATELY. Prometheus is on another guest, so a loopback
-# bind would leave this exporter reachable only from the host it is measuring.
-# What that costs is an unauthenticated read of this host's metrics from
-# anywhere on the LAN - the same trade Fireactions' own :8081 already makes, and
-# the same one Prometheus itself makes on the 1Panel guest.
-ExecStart={{ monitoring_node_exporter_bin }} --web.listen-address=:{{ monitoring_node_exporter_port }}
+# Bound to the host's primary LAN IP rather than 0.0.0.0 so Prometheus on the
+# 1Panel guest can scrape :9100 while Fireactions microVMs on fireactions-br0
+# cannot query host kernel/process metrics.
+ExecStart={{ monitoring_node_exporter_bin }} --web.listen-address={{ ansible_facts['default_ipv4']['address'] }}:{{ monitoring_node_exporter_port }}
 Restart=always
 RestartSec=10
 StandardOutput=journal

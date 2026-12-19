@@ -13,6 +13,7 @@
       - "{{ rustfs_absent_user }}"
       - --json
   environment: "{{ rustfs_cli_env }}"
+  no_log: true
   register: rustfs_absent_user_current
   changed_when: false
   failed_when: rustfs_absent_user_current.rc not in [0, 5]
@@ -29,6 +30,7 @@
       - "{{ rustfs_cli_alias }}"
       - "{{ rustfs_absent_user }}"
   environment: "{{ rustfs_cli_env }}"
+  no_log: true
   when: rustfs_absent_user_current.rc == 0
   changed_when: true
   tags:

@@ -11,6 +11,7 @@
       api_host: "{{ pve_host }}"
       api_user: "{{ iac_user }}"
       api_password: "{{ iac_user_password }}"
+      validate_certs: true
 
   tasks:
     - name: Ensure resource pools exist

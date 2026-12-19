@@ -22,7 +22,7 @@ spec:
           serviceAccount:
             create: true
             annotations:
-              eks.amazonaws.com/role-arn: "arn:aws:iam::888688231966:role/cluster-autoscaler-20251202151909385400000001"
+              eks.amazonaws.com/role-arn: "arn:aws:iam::<aws-account-id>:role/cluster-autoscaler-20251202151909385400000001"
             name: "cluster-autoscaler"
         awsRegion: "ap-southeast-1"
         fullnameOverride: "cluster-autoscaler"

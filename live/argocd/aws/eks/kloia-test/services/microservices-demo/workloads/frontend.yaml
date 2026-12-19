@@ -44,7 +44,7 @@ spec:
                 - ALL
             privileged: false
             readOnlyRootFilesystem: true
-          image: 888688231966.dkr.ecr.ap-southeast-1.amazonaws.com/microservices-demo/frontend:latest
+          image: <aws-account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/microservices-demo/frontend:latest
           ports:
             - containerPort: 8080
           readinessProbe:

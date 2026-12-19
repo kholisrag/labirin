@@ -81,7 +81,7 @@ configs:
     create: true
     policy.default: "role:org-readonly"
     policy.csv: |
-      g, agumgumelar0@gmail.com, role:admin
+      g, <admin-email>, role:admin
     scopes: "[groups, email]"
 server:
   pdb:

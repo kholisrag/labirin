@@ -51,12 +51,12 @@ private wildcard zone served by Unbound on OPNsense, which is not a public zone.
 ```bash
 # macOS
 sudo mkdir -p /etc/resolver
-printf 'nameserver 192.168.3.102\n' | sudo tee /etc/resolver/<internal-domain>
+printf 'nameserver <pve-host-ip>\n' | sudo tee /etc/resolver/<internal-domain>
 ```
 
 On systemd-resolved the equivalent is a per-link domain routing rule
 (`resolvectl domain <link> '~<internal-domain>'` plus
-`resolvectl dns <link> 192.168.3.102`), not an `/etc/resolv.conf` edit — a
+`resolvectl dns <link> <pve-host-ip>`), not an `/etc/resolv.conf` edit — a
 global nameserver there would send every lookup to the homelab.
 
 Without it the failure is `Could not resolve host` from `curl`, or
@@ -83,7 +83,7 @@ to the resolver directly and bypasses both the cache and `/etc/resolver`, so the
 two disagree and neither is wrong:
 
 ```bash
-dig +short @192.168.3.102 <name>.<internal-domain>   # the truth
+dig +short @<pve-host-ip> <name>.<internal-domain>   # the truth
 sudo dscacheutil -flushcache                         # then the OS agrees
 ```
 

@@ -54,7 +54,7 @@ loads `../rustfs/vars/vault.yaml`, but only for the S3 hostname.
   runner microVM
         |  ACTIONS_RESULTS_URL=https://<cache-host>
         v
-  1Panel VM (10.10.99.10) — OpenResty, network_mode: host
+  1Panel VM (<1panel-ip>) — OpenResty, network_mode: host
         |  TLS terminated with the *.<internal-domain> wildcard
         |  http://127.0.0.1:3400
         v
@@ -66,7 +66,7 @@ loads `../rustfs/vars/vault.yaml`, but only for the S3 hostname.
                     |  an Unbound alias onto THIS host, so back out
                     |  through OpenResty, TLS terminated there
                     v
-              rustfs-01 (10.10.99.14) — /data/rustfs0
+              rustfs-01 (<rustfs-ip>) — /data/rustfs0
 ```
 
 `127.0.0.1` in the proxy config is doing real work and is not a copy-paste slip.
@@ -77,7 +77,7 @@ instead of `0.0.0.0:3400` — the TLS website becomes the only way in.
 **The RustFS hop looks like a detour and is meant to.** `<s3-host>`
 is an Unbound alias onto `<panel-host>`, so a container on this box
 resolves it to its own host, hits OpenResty, and is proxied on to
-`10.10.99.14:9000`. Pointing `AWS_ENDPOINT_URL` straight at that address would
+`<rustfs-ip>:9000`. Pointing `AWS_ENDPOINT_URL` straight at that address would
 save a hop and would also drop TLS on the wire and give this one client a
 different endpoint string from every other S3 client on the LAN. Don't.
 

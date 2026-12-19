@@ -60,7 +60,7 @@ TimeoutStopSec=30s
 # {{ rustfs_data_mount }} is under none of them.
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths={{ rustfs_data_mount }}
+ReadWritePaths={{ rustfs_data_mount }} {{ rustfs_log_directory }}
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

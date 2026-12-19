@@ -106,7 +106,7 @@ inputs = {
       metadata_options = {
         http_endpoint               = "enabled"
         http_tokens                 = "required"
-        http_put_response_hop_limit = 3
+        http_put_response_hop_limit = 1
       }
 
       autoscaling_group_tags = {
@@ -136,7 +136,7 @@ inputs = {
           no_device   = "0"
           ebs = {
             delete_on_termination = true
-            encrypted             = false
+            encrypted             = true
             volume_size           = "20"
             volume_type           = "gp3"
           }

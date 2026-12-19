@@ -44,6 +44,7 @@ terraform {
     bucket                      = "${format("%s-terraform-remote-state-%s", local.aws_region, local.aws_account_name)}"
     key                         = "${format("live/opentofu/aws/%s/default.tfstate", path_relative_to_include())}"
     region                      = "${local.aws_region}"
+    encrypt                     = true
     use_lockfile                = true
     access_key = "${local.account_vars.locals.creds_yaml.aws_access_key_id}"
     secret_key = "${local.account_vars.locals.creds_yaml.aws_secret_access_key}"

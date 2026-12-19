@@ -60,7 +60,10 @@ configs:
       secrets+age-import, secrets+age-import-kubernetes,
       secrets,secrets+literal,
       https, http, git+https
-    kustomize.buildOptions: "--enable-alpha-plugins --enable-exec"
+    # `--enable-exec` removed: no KSOPS initContainer is configured here, and
+    # allowing arbitrary Kustomize exec plugins lets any synced manifest read
+    # the mounted SOPS age key (/.config/sops/age/keys.txt) and /.netrc.
+    kustomize.buildOptions: "--enable-alpha-plugins"
     resource.customizations: |-
       argoproj.io/Application:
         health.lua: |

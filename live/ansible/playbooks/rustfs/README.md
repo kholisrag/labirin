@@ -46,11 +46,11 @@ The VM itself is provisioned by OpenTofu at
         |  https://<s3-host>           (S3 API)
         |  https://<console-host>   (console)
         v
-  1Panel VM (10.10.99.10) - OpenResty
+  1Panel VM (<1panel-ip>) - OpenResty
         |  TLS terminated with the *.<internal-domain> wildcard
-        |  http://10.10.99.14:9000   /   http://10.10.99.14:9001
+        |  http://<rustfs-ip>:9000   /   http://<rustfs-ip>:9001
         v
-  rustfs-01 (10.10.99.14) - RustFS, plain HTTP
+  rustfs-01 (<rustfs-ip>) - RustFS, plain HTTP
         v
   /data/rustfs0  (XFS on scsi1, 200 GiB, `sas` datastore)
 ```
@@ -61,7 +61,7 @@ Three names, and mixing them up is the most likely thing to go wrong:
 | --- | --- | --- |
 | `<s3-host>` | Unbound **alias** → `<panel-host>` | Every S3 client. This is the endpoint URL. |
 | `<console-host>` | Unbound **alias** → `<panel-host>` | The web console, in a browser. |
-| `<rustfs-guest>` | **A record** → `10.10.99.14` | SSH, Ansible, and the 1Panel upstream. Not an S3 endpoint. |
+| `<rustfs-guest>` | **A record** → `<rustfs-ip>` | SSH, Ansible, and the 1Panel upstream. Not an S3 endpoint. |
 
 > [!NOTE]
 > The console lives at **`/rustfs/console/`**, not at the root. The root of the
@@ -107,7 +107,7 @@ which aws-cli does automatically when given `--endpoint-url`.
 ### 1. DNS
 
 **Do this before applying the OpenTofu unit.** The DHCP reservation is what
-makes the guest come up on `10.10.99.14`; add it afterwards and the VM takes
+makes the guest come up on `<rustfs-ip>`; add it afterwards and the VM takes
 whatever the pool hands out first, and you get to reboot it.
 
 Four records, and they are the one part of this that is **not** in the repo as
@@ -116,8 +116,8 @@ ansible-vault encrypted, so they have to be pasted in by hand.
 
 | Record | Kind | Value |
 | --- | --- | --- |
-| `rustfs-01` DHCP reservation | `dnsmasq_hosts` | `BC:24:11:88:AB:23` → `10.10.99.14` |
-| `<rustfs-guest>` | `unbound_hosts` | `10.10.99.14` |
+| `rustfs-01` DHCP reservation | `dnsmasq_hosts` | `<mac-from-network.enc.yaml>` → `<rustfs-ip>` |
+| `<rustfs-guest>` | `unbound_hosts` | `<rustfs-ip>` |
 | `<s3-host>` | `unbound_host_aliases` | → `<panel-host>` |
 | `<console-host>` | `unbound_host_aliases` | → `<panel-host>` |
 
@@ -133,10 +133,10 @@ further down, not this):
   - description: RustFS Object Storage Host 01
     domain: rustfs.<dhcp-zone>
     hardware_addr:
-      - BC:24:11:88:AB:23
+      - <mac-from-network.enc.yaml>
     host: rustfs-01
     ip:
-      - 10.10.99.14
+      - <rustfs-ip>
     local: true
 ```
 
@@ -149,7 +149,7 @@ Append to `unbound_hosts`:
     hostname: rustfs-01
     record_type: A
     state: present
-    value: 10.10.99.14
+    value: <rustfs-ip>
 ```
 
 Append to `unbound_host_aliases` — **both** of them; the S3 API and the console
@@ -196,7 +196,7 @@ Then add the SSH alias the inventory resolves through:
 
 ```sshconfig
 Host petruk-pve0-rustfs-01
-    hostname 10.10.99.14
+    hostname <rustfs-ip>
     port 22
     user ansible
 ```

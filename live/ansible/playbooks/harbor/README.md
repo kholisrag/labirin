@@ -44,11 +44,11 @@ The VM itself is provisioned by OpenTofu at
   runner microVM / workstation / containerd
         |  https://<registry-host>
         v
-  1Panel VM (10.10.99.10) - OpenResty
+  1Panel VM (<1panel-ip>) - OpenResty
         |  TLS terminated with the *.<internal-domain> wildcard
-        |  http://10.10.99.13
+        |  http://<harbor-ip>
         v
-  harbor-01 (10.10.99.13) - Harbor on :80
+  harbor-01 (<harbor-ip>) - Harbor on :80
         |  cache miss only
         v
   docker.io / ghcr.io / quay.io / registry.k8s.io
@@ -59,7 +59,7 @@ Two names, and mixing them up is the most likely thing to go wrong:
 | Name | Resolves to | For |
 | --- | --- | --- |
 | `<registry-host>` | Unbound **alias** → `<panel-host>` | Every client. This is Harbor's `external_url`. |
-| `<harbor-guest>` | **A record** → `10.10.99.13` | SSH, Ansible, and the 1Panel upstream. Not a registry endpoint. |
+| `<harbor-guest>` | **A record** → `<harbor-ip>` | SSH, Ansible, and the 1Panel upstream. Not a registry endpoint. |
 
 The certificate is the Let's Encrypt wildcard OPNsense renews and pushes into
 1Panel (`live/ansible/playbooks/1panel/acme-cert-updater.yaml`), so it is
@@ -74,8 +74,8 @@ Both names are applied from `live/ansible/playbooks/opnsense/vars/vault.yaml`:
 
 | Record | Kind | Value |
 | --- | --- | --- |
-| `harbor-01` DHCP reservation | `dnsmasq_hosts` | `BC:24:11:88:AB:22` → `10.10.99.13` |
-| `<harbor-guest>` | `unbound_hosts` | `10.10.99.13` |
+| `harbor-01` DHCP reservation | `dnsmasq_hosts` | `<mac-from-network.enc.yaml>` → `<harbor-ip>` |
+| `<harbor-guest>` | `unbound_hosts` | `<harbor-ip>` |
 | `<registry-host>` | `unbound_host_aliases` | → `<panel-host>` |
 
 ```bash
@@ -95,7 +95,7 @@ Then add the SSH alias the inventory resolves through:
 
 ```sshconfig
 Host petruk-pve0-harbor-01
-    hostname 10.10.99.13
+    hostname <harbor-ip>
     port 22
     user ansible
 ```

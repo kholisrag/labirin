@@ -297,7 +297,7 @@ rustfs_users:
     secret_key: "{{ vault_gha_cache_s3_secret_key | default('') }}"
     policies:
       - gha-cache-rw
-  # The CI artifact uploader (oprek-sh/garwa-app's upload-to-rustfs.sh today).
+  # The CI artifact uploader (<org>/<repo>'s upload-to-rustfs.sh today).
   # Its consumer is a pair of GitHub Actions secrets, RUSTFS_ACCESS_KEY_ID and
   # RUSTFS_SECRET_ACCESS_KEY, and has no vault in this repository - so the pair
   # is kept in vars/vault.yaml here, and the secrets are set from it.

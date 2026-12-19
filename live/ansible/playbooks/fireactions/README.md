@@ -114,10 +114,10 @@ Every host has a static DHCP reservation and an internal DNS record, applied fro
 
 | Host | MAC | IP | DNS |
 | --- | --- | --- | --- |
-| fireactions-01 | `BC:24:11:88:AB:20` | `10.10.99.11` | `fireactions-01.<internal-domain>` |
-| fireactions-02 | `BC:24:11:88:AB:21` | `10.10.99.12` | `fireactions-02.<internal-domain>` |
-| fireactions-03 | `BC:24:11:88:AB:24` | `10.10.99.15` | `fireactions-03.<internal-domain>` |
-| fireactions-04 | `BC:24:11:88:AB:25` | `10.10.99.16` | `fireactions-04.<internal-domain>` |
+| fireactions-01 | `<mac-from-network.enc.yaml>` | `<fireactions-01-ip>` | `fireactions-01.<internal-domain>` |
+| fireactions-02 | `<mac-from-network.enc.yaml>` | `<fireactions-02-ip>` | `fireactions-02.<internal-domain>` |
+| fireactions-03 | `<mac-from-network.enc.yaml>` | `<fireactions-03-ip>` | `fireactions-03.<internal-domain>` |
+| fireactions-04 | `<mac-from-network.enc.yaml>` | `<fireactions-04-ip>` | `fireactions-04.<internal-domain>` |
 
 The reservations live in `dnsmasq_hosts` (applied with
 `manage-dnsmasq-host-overrides.yaml`) and the A records in `unbound_hosts`
@@ -132,7 +132,7 @@ The reservations live in `dnsmasq_hosts` (applied with
 >
 > ```bash
 > sudo mkdir -p /etc/resolver
-> echo 'nameserver 192.168.3.102' | sudo tee /etc/resolver/<public-zone>
+> echo 'nameserver <pve-host-ip>' | sudo tee /etc/resolver/<public-zone>
 > ```
 >
 > Overriding with `-e opnsense_host=<ip>` does **not** work: the certificate has
@@ -144,19 +144,19 @@ values resolve through:
 
 ```sshconfig
 Host petruk-pve0-fireactions-01
-    hostname 10.10.99.11
+    hostname <fireactions-01-ip>
     port 22
     user ansible
 Host petruk-pve0-fireactions-02
-    hostname 10.10.99.12
+    hostname <fireactions-02-ip>
     port 22
     user ansible
 Host petruk-pve0-fireactions-03
-    hostname 10.10.99.15
+    hostname <fireactions-03-ip>
     port 22
     user ansible
 Host petruk-pve0-fireactions-04
-    hostname 10.10.99.16
+    hostname <fireactions-04-ip>
     port 22
     user ansible
 ```

@@ -47,7 +47,7 @@ live/ansible/playbooks/1panel/
   runner microVM / workstation
         |  GOPROXY=https://<goproxy-host>
         v
-  1Panel VM (10.10.99.10) — OpenResty, network_mode: host
+  1Panel VM (<1panel-ip>) — OpenResty, network_mode: host
         |  TLS terminated with the *.<internal-domain> wildcard
         |  http://127.0.0.1:3300
         v

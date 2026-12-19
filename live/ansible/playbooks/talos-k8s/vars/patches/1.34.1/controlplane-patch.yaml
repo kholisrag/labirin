@@ -23,8 +23,8 @@ cluster:
     disabled: true
   etcd:
     extraArgs:
-      # Expose etcd metrics endpoint
-      listen-metrics-urls: http://0.0.0.0:2381
+      # Bind etcd metrics to loopback so LAN hosts and pods cannot scrape it unauthenticated
+      listen-metrics-urls: http://127.0.0.1:2381
   network:
     # Disable default CNI to use Cillium
     # need to specify custom CNI manifest below on both controlplane and worker talos patches, and cannot in base patch

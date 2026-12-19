@@ -35,11 +35,10 @@ inputs = {
   provider_tags = local.tags
 
   federated_subject_claims = [
-    "repo:kholisrag/microservices-demo:ref:refs/*",
-    "repo:kholisrag/microservices-demo:pull_request",
+    "repo:kholisrag/microservices-demo:ref:refs/heads/main",
   ]
   create_ecr_push_policy = true
   ecr_repository_arns = [
-    "arn:aws:ecr:ap-southeast-1:888688231966:repository/microservices-demo/*"
+    "arn:aws:ecr:${local.aws_region}:${local.aws_account_id}:repository/microservices-demo/*"
   ]
 }

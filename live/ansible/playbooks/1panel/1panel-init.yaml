@@ -72,7 +72,8 @@
           {{ panel_username | default('') }}
           {{ panel_password | default('') }}
 
-        mode: "0644"
+        mode: "0600"
+      no_log: true
       when: not onepanel_installed.stat.exists
       tags:
         - init
@@ -86,19 +87,10 @@
         creates: /usr/local/bin/1pctl
         executable: /bin/bash
       register: install_output
+      no_log: true
       async: 300
       poll: 5
       when: not onepanel_installed.stat.exists
-      tags:
-        - init
-        - 1panel
-
-    - name: Display installation output
-      ansible.builtin.debug:
-        var: install_output.stdout_lines
-      when:
-        - not onepanel_installed.stat.exists
-        - install_output is defined
       tags:
         - init
         - 1panel
@@ -128,14 +120,8 @@
     - name: Get 1Panel user information
       ansible.builtin.command: 1pctl user-info
       register: user_info
+      no_log: true
       changed_when: false
-      tags:
-        - init
-        - 1panel
-
-    - name: Display 1Panel access information
-      ansible.builtin.debug:
-        msg: "{{ user_info.stdout_lines }}"
       tags:
         - init
         - 1panel
@@ -158,7 +144,8 @@
           - Get user info: 1pctl user-info
 
         dest: "{{ playbook_dir }}/temp/1panel_access_info_{{ ansible_facts['hostname'] }}.txt"
-        mode: "0644"
+        mode: "0600"
+      no_log: true
       delegate_to: localhost
       become: false
       tags:

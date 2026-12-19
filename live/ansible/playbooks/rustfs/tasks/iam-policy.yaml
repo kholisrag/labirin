@@ -15,6 +15,7 @@
       - "{{ rustfs_policy.name }}"
       - --json
   environment: "{{ rustfs_cli_env }}"
+  no_log: true
   register: rustfs_policy_current
   changed_when: false
   failed_when: rustfs_policy_current.rc not in [0, 5]
@@ -74,6 +75,7 @@
       - "{{ rustfs_policy.name }}"
       - "{{ rustfs_policy_file.path }}"
   environment: "{{ rustfs_cli_env }}"
+  no_log: true
   when: rustfs_policy_needs_write | bool
   changed_when: true
   tags:

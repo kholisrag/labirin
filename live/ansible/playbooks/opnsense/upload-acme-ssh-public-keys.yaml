@@ -65,6 +65,7 @@
         user: "{{ ansible_facts['user_id'] }}"
         state: present
         key: "{{ hostvars['opnsense_vm']['opnsense_acme_pubkey'] }}"
+        key_options: "no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty"
       register: authorized_key_result
 
     - name: Display result

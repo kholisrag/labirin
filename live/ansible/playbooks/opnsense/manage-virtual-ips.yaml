@@ -58,6 +58,7 @@
       loop: "{{ virtual_ips | default([]) }}"
       loop_control:
         label: "{{ item.description | default(item.address) }}"
+      no_log: true
       when:
         - virtual_ips is defined
         - virtual_ips | length > 0

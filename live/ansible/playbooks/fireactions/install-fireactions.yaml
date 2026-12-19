@@ -79,6 +79,12 @@
         daemon_reload: true
       when: fireactions_service_unit_exists | default(false) | bool
 
+    - name: Reload fireactions-egress
+      ansible.builtin.systemd_service:
+        name: fireactions-egress
+        state: reloaded
+        daemon_reload: true
+
   tasks:
     # ============================================
     # Pre-flight checks
@@ -115,6 +121,13 @@
         file: tasks/cni.yaml
       tags:
         - cni
+
+    - name: Configure microVM egress firewall
+      ansible.builtin.include_tasks:
+        file: tasks/egress-firewall.yaml
+      tags:
+        - cni
+        - egress-firewall
 
     - name: Install Firecracker guest kernel
       ansible.builtin.include_tasks:

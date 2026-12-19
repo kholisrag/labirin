@@ -170,7 +170,7 @@
 # this reason.
 - name: Assert node_exporter answers on its metrics port
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ monitoring_node_exporter_port }}/metrics"
+    url: "http://{{ ansible_facts['default_ipv4']['address'] }}:{{ monitoring_node_exporter_port }}/metrics"
     return_content: false
     status_code: 200
   register: monitoring_node_exporter_probe

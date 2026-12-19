@@ -1,0 +1,65 @@
+---
+# Hardens the Proxmox VE host OS (petruk-pve0):
+#   - Key-only root SSH (disables PasswordAuthentication, X11Forwarding)
+#   - Disables unused rpcbind (port 111)
+#   - Restricts kernel pointer exposure (kernel.kptr_restrict = 1)
+#
+# Non-disruptive: validates sshd config (`sshd -t`) before reloading.
+
+- name: Harden Proxmox VE Host
+  hosts: petruk_pve0
+  become: true
+
+  handlers:
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+    - name: Reload sysctl
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+
+  tasks:
+    - name: Deploy hardened sshd drop-in configuration
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/99-labirin-hardening.conf
+        owner: root
+        group: root
+        mode: "0600"
+        validate: /usr/sbin/sshd -t -f %s
+        content: |
+          # Managed by live/ansible/playbooks/pve/harden-pve-host.yaml
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin prohibit-password
+          X11Forwarding no
+          MaxAuthTries 3
+      notify: Reload sshd
+      tags:
+        - ssh
+
+    - name: Stop and disable unused rpcbind services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: false
+        state: stopped
+      loop:
+        - rpcbind.socket
+        - rpcbind.service
+      failed_when: false
+      tags:
+        - services
+
+    - name: Configure kernel hardening sysctl drop-in
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-labirin-hardening.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by live/ansible/playbooks/pve/harden-pve-host.yaml
+          kernel.kptr_restrict = 1
+      notify: Reload sysctl
+      tags:
+        - sysctl

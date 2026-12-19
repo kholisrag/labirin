@@ -1,0 +1,66 @@
+---
+# ============================================
+# MicroVM egress isolation (nftables)
+# ============================================
+# Isolates Firecracker microVMs on fireactions-br0 from the host itself and
+# from RFC1918 homelab subnets, allowing only DNS and 1Panel HTTPS (Harbor,
+# Athens, gha-cache) plus public internet egress.
+
+- name: Ensure nftables is installed
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+  when: fireactions_egress_firewall_enabled | bool
+  tags:
+    - cni
+    - egress-firewall
+
+- name: Ensure /etc/nftables.d directory exists
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  when: fireactions_egress_firewall_enabled | bool
+  tags:
+    - cni
+    - egress-firewall
+
+- name: Install Fireactions egress nftables ruleset
+  ansible.builtin.template:
+    src: fireactions-egress.nft.j2
+    dest: /etc/nftables.d/fireactions-egress.nft
+    mode: "0640"
+    owner: root
+    group: root
+    validate: /usr/sbin/nft -c -f %s
+  when: fireactions_egress_firewall_enabled | bool
+  notify: Reload fireactions-egress
+  tags:
+    - cni
+    - egress-firewall
+
+- name: Install Fireactions egress nftables systemd unit
+  ansible.builtin.template:
+    src: fireactions-egress.service.j2
+    dest: /etc/systemd/system/fireactions-egress.service
+    mode: "0644"
+    owner: root
+    group: root
+  when: fireactions_egress_firewall_enabled | bool
+  notify: Reload fireactions-egress
+  tags:
+    - cni
+    - egress-firewall
+
+- name: Enable and start fireactions-egress service
+  ansible.builtin.systemd_service:
+    name: fireactions-egress
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: fireactions_egress_firewall_enabled | bool
+  tags:
+    - cni
+    - egress-firewall

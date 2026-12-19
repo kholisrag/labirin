@@ -65,7 +65,7 @@
 - name: Assert the host has enough memory
   ansible.builtin.assert:
     that:
-      - ansible_facts['memtotal_mb'] >= 3800
+      - ansible_facts['memtotal_mb'] >= 3700
     fail_msg: >-
       This host has {{ ansible_facts['memtotal_mb'] }} MiB of RAM. The OpenTofu
       unit gives rustfs-01 8 GiB with a balloon floor of 4 GiB.

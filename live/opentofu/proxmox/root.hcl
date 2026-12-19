@@ -15,7 +15,7 @@ generate "proxmox_provider" {
 provider "${local.provider_id}" {
   endpoint  = "${local.datacenter_vars.locals.creds_yaml.pve_endpoint}"
   api_token = "${local.datacenter_vars.locals.creds_yaml.pve_api_token}"
-  insecure  = true
+  insecure  = false
   ssh {
     agent    = true
     username = "root"
@@ -88,16 +88,17 @@ terraform {
     execute = [
       "bash", "-c",
       <<-EOT
+        set -euo pipefail
         SSH_KEY_FILE=$(mktemp)
-        echo '${local.datacenter_vars.locals.creds_yaml.pve_ssh_private_key}' > "$SSH_KEY_FILE"
+        trap 'rm -f "$SSH_KEY_FILE"' EXIT
         chmod 600 "$SSH_KEY_FILE"
+        sops -d --extract '["pve_ssh_private_key"]' "${get_repo_root()}/live/opentofu/proxmox/${local.datacenter_vars.locals.datacenter}/creds.enc.yaml" > "$SSH_KEY_FILE"
 
-        if [ -z "$SSH_AUTH_SOCK" ]; then
+        if [ -z "$${SSH_AUTH_SOCK:-}" ]; then
           eval "$(ssh-agent -s)"
         fi
 
         ssh-add "$SSH_KEY_FILE" 2>/dev/null
-        rm -f "$SSH_KEY_FILE"
       EOT
     ]
   }

@@ -22,7 +22,7 @@ NotifyAccess=main
 User=root
 Group=root
 WorkingDirectory=/usr/local
-EnvironmentFile=-/etc/default/rustfs
+EnvironmentFile=/etc/default/rustfs
 # No arguments: everything comes from the environment file. Upstream's
 # prerequisites page shows `ExecStart=... $RUSTFS_VOLUMES`, which is redundant
 # with RUSTFS_VOLUMES and - because systemd does not word-split unquoted
@@ -59,6 +59,8 @@ TimeoutStopSec=30s
 #
 # {{ rustfs_data_mount }} is under none of them.
 NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths={{ rustfs_data_mount }} {{ rustfs_log_directory }}
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

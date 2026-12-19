@@ -18,7 +18,7 @@
     - name: Manage authorized keys
       ansible.posix.authorized_key:
         user: "root"
-        key: "{{ item }}"
+        key: "{{ pve_ssh_authorized_keys | join('\n') }}"
         state: present
-      loop: "{{ pve_ssh_authorized_keys }}"
+        exclusive: "{{ pve_ssh_authorized_keys_exclusive | default(false) }}"
       when: pve_ssh_authorized_keys is defined

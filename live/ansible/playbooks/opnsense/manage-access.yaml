@@ -50,6 +50,9 @@
         privilege: "{{ item.privilege | default(omit) }}"
         state: "{{ item.state | default('present') }}"
       loop: "{{ opnsense_users | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
       when: opnsense_users is defined and opnsense_users is iterable and opnsense_users is not mapping
       tags:
         - users

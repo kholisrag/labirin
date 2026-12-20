@@ -142,20 +142,24 @@ fireactions_containerd_namespace: fireactions
 # CNI network for the microVMs
 # --------------------------------------------
 # Private, NAT'ed subnet used only inside the Fireactions host. Must not overlap
-# with the homelab LAN (10.10.0.0/16) or the Proxmox WAN side (192.168.3.0/24).
+# with the homelab LAN or the Proxmox WAN side. The address is vaulted.
 fireactions_cni_network_name: fireactions
 fireactions_cni_bridge: fireactions-br0
-fireactions_cni_subnet: 192.168.128.0/23
+fireactions_cni_subnet: "{{ vault_fireactions_cni_subnet }}"
 fireactions_cni_mtu: 1500
 
 # Host-level nftables egress allowlist for microVMs on fireactions-br0.
 # All other RFC1918/link-local destinations and host-local ports are dropped
 # so a compromised CI job cannot reach internal homelab services directly.
+# The addresses are vaulted.
 fireactions_egress_firewall_enabled: true
-fireactions_egress_allowed_dns:
-  - 10.10.1.1
-fireactions_egress_allowed_https:
-  - 10.10.99.10
+# IPv4 addresses, UDP and TCP 53.
+fireactions_egress_allowed_dns: "{{ vault_fireactions_egress_allowed_dns }}"
+# IPv4 addresses, TCP 443 only (1Panel: Harbor, Athens, gha-cache).
+fireactions_egress_allowed_https: "{{ vault_fireactions_egress_allowed_https }}"
+# "address:port" pairs, TCP only, matched as exact pairs: the Proxmox API
+# (petruk-pve0, 8006) that infra-plan jobs call. Must not be empty.
+fireactions_egress_allowed_proxmox_api: "{{ vault_fireactions_egress_allowed_proxmox_api }}"
 
 # --------------------------------------------
 # Fireactions server

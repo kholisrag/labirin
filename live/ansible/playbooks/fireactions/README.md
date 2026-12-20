@@ -226,12 +226,54 @@ repositories can see these runners.
 Each tier also carries an explicit spec label (`fireactions-2vcpu-4gb` etc.) if
 you prefer to pin by shape rather than by name.
 
+### The infra host
+
+**fireactions-06 serves only `fireactions-infra`, and only its microVMs may
+reach the Proxmox API.** garwa-app's `infra-plan` and `infra-apply` run there
+(garwa-app issue 4115); a test in that repo fails if any other workflow names
+the label. Every other host keeps the full egress block, so a PR's code or a
+third-party action on the shared pools cannot reach the node or its login page.
+
+The egress firewall (`tasks/egress-firewall.yaml`) drops every RFC1918 and
+link-local destination from `fireactions-br0` except DNS and 1Panel HTTPS. The
+infra host adds one more set, `allowed_infra_tcp`: exact address and port pairs
+from `vault_fireactions_egress_allowed_infra_tcp` in `vars/vault.yaml`, written
+as `"address:port"` strings, accepted before the private-network drop. On the
+other hosts the set and its rule are not rendered at all.
+
+**It is a whole host because Fireactions cannot separate pools on the
+network.** It hard-codes one CNI network for every pool, so all pools on a host
+share `fireactions-br0` and one subnet, and nftables can only tell hosts apart.
+A shared pool on the infra host would reach Proxmox too.
+
+The switch is `host_vars/fireactions_vm_06.yaml` beside the fireactions
+inventory, setting `fireactions_infra_host: true` (the canary's mechanism, but
+permanent). That host's `fireactions_pools` resolves to `fireactions_infra_pools`
+alone: 3 microVMs of the small shape, labels `self-hosted` and
+`fireactions-infra`. The shared tiers lose one host, 6 `small`, 2 `medium` and 1
+`large`.
+
+**Rolling it out takes two applies, in this order.** Merging runs the
+unattended `--tags fireactions`, which moves the host's pools; the firewall is
+not in that tag, so then run, from the repo root:
+
+```bash
+ansible-playbook -i live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/fireactions/inventory.yaml \
+  live/ansible/playbooks/fireactions/install-fireactions.yaml \
+  --tags egress-firewall --limit fireactions_vm_06 --check --diff
+```
+
+and again without `--check`. Pools first means the host stops serving shared
+jobs before it can reach Proxmox. Check with `sudo nft list set inet
+fireactions_egress allowed_infra_tcp` on fireactions-06 (one element) and on any
+other host (no such set).
+
 ### The canary
 
 A host can be taken out of the shared pool for the length of a rollout window,
 so a kernel or VMM change can be proven on one host before the other three get
-it. The switch is a single file beside the fireactions inventory — create the
-`host_vars/` directory, which does not exist while no window is open:
+it. The switch is a single file beside the fireactions inventory, in its
+`host_vars/` directory, and no such file exists while no window is open:
 
 ```yaml
 # inventories/petruk-pve/petruk-pve0/pve-vms/fireactions/host_vars/fireactions_vm_01.yaml
@@ -276,9 +318,10 @@ All three of that host's pools drop their shared labels for one flat set,
 > died; nothing retries it for you.
 
 Leaving a canary on costs 8 of the org's 32 `small` runners and strands 10
-microVMs on a label nothing dispatches to, so no `host_vars/` directory exists
-outside a window — its absence is the off state, and `ls` answers whether one
-is open.
+microVMs on a label nothing dispatches to, so no `host_vars/` file sets
+`fireactions_canary` outside a window — its absence is the off state, and
+`grep -l fireactions_canary host_vars/` answers whether one is open. Never pick
+the infra host as a canary: the flag would change nothing there.
 
 > [!NOTE]
 > A repository-scoped tier (`fireactions-repo-small`, registered with

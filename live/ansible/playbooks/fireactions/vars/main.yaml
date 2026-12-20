@@ -156,6 +156,11 @@ fireactions_egress_allowed_dns:
   - 10.10.1.1
 fireactions_egress_allowed_https:
   - 10.10.99.10
+# "address:port" pairs reachable over TCP, on the infra host only (see the
+# infra host note below `fireactions_canary_labels`). Vaulted; the shared hosts
+# render no such set, so their ruleset is the one above, byte for byte.
+fireactions_egress_allowed_infra_tcp: >-
+  {{ vault_fireactions_egress_allowed_infra_tcp if fireactions_infra_host_on else [] }}
 
 # --------------------------------------------
 # Fireactions server
@@ -410,7 +415,53 @@ fireactions_canary_labels:
   - self-hosted
   - fireactions-canary
 
-fireactions_pools:
+# THE INFRA HOST. A host carrying `fireactions_infra_host: true` in the
+# fireactions inventory's host_vars runs ONLY the fireactions-infra pool below,
+# and its egress firewall alone lets microVMs reach the Proxmox API
+# (fireactions_egress_allowed_infra_tcp). garwa-app's infra-plan and
+# infra-apply run there and nothing else may (garwa-app issue 4115).
+#
+# A WHOLE HOST, NOT A POOL, because Fireactions hard-codes one CNI network
+# ("fireactions", server/pool.go) for every pool: all pools on a host share
+# fireactions-br0 and one subnet, so nftables can tell hosts apart but never
+# pools. A shared pool on the infra host would reach Proxmox too.
+#
+# Same mechanism as the canary: the flag lives only in host_vars, never in this
+# file, because play vars_files outrank inventory host_vars. Unlike the canary
+# it is permanent. If a host carried both, infra wins.
+fireactions_infra_host_on: "{{ fireactions_infra_host | default(false) | bool }}"
+
+fireactions_pools: >-
+  {{ fireactions_infra_pools if fireactions_infra_host_on else fireactions_shared_pools }}
+
+fireactions_infra_pools:
+  - name: fireactions-infra
+    # infra-plan runs one job per PR and infra-apply one apply at a time, so a
+    # few small-shaped microVMs cover both.
+    replicas: 3
+    shutdown_on_exit: true
+    runner:
+      name: fireactions-infra
+      image: "{{ fireactions_runner_image }}"
+      image_pull_policy: IfNotPresent
+      group_id: "{{ fireactions_github_runner_group_id | int }}"
+      organization: "{{ fireactions_github_organization }}"
+      labels:
+        - self-hosted
+        - fireactions-infra
+    firecracker:
+      binary_path: firecracker
+      kernel_image_path: "{{ fireactions_kernel_image_path }}"
+      kernel_args: "{{ fireactions_kernel_args }}"
+      machine_config:
+        mem_size_mib: 4096
+        vcpu_count: 2
+      metadata:
+        pool: fireactions-infra
+        node: "{{ inventory_hostname }}"
+        environment: homelab
+
+fireactions_shared_pools:
   - name: fireactions-small
     # 6 per host = 24 org-wide across four hosts. Every ordinary job targets this.
     # Cut from 8 on 2026-11-27 with the hosts going 8 -> 16 vCPU: at 8 the pools

@@ -1,0 +1,5 @@
+---
+# Permanent, unlike a canary file: this host runs only the fireactions-infra
+# pool, and only its microVMs may reach the Proxmox API. See vars/main.yaml,
+# "THE INFRA HOST", and README.md § "The infra host".
+fireactions_infra_host: true

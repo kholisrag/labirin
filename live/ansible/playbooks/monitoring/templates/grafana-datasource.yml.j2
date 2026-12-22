@@ -15,6 +15,7 @@ deleteDatasources:
 
 datasources:
   - name: {{ monitoring_grafana_datasource_name }}
+    uid: {{ monitoring_grafana_datasource_uid }}
     type: prometheus
     access: proxy
     orgId: 1

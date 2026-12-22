@@ -1,0 +1,77 @@
+{{ ansible_managed | comment }}
+# Managed by live/ansible/playbooks/monitoring/install-monitoring.yaml
+# Grafana reads this at startup. What each rule is for is in README.md, Alerts.
+#
+# Each rule names its receiver directly. A provisioned `policies:` block would
+# replace the whole notification policy tree, including anything set in the UI.
+{% set rules = [
+  {
+    'uid': 'fireactions-pool-stuck',
+    'title': 'Fireactions pool stopped refilling',
+    'expr': '(fireactions_pool_runners_desired - fireactions_pool_runners_current > 0)'
+            ~ ' unless on (instance, pool) (increase(fireactions_scale_operations_total{direction="up",status="success"}[10m]) > 0)'
+            ~ ' unless on (instance, pool) (fireactions_pool_status == 0)',
+    'summary': '{{ $labels.pool }} on {{ $labels.instance }} is short {{ $values.A.Value }} runner(s) and is not creating any',
+    'description': 'Check "sudo dmsetup udevcookies" on the host. The fix is in the Fireactions README, Troubleshooting.',
+  },
+  {
+    'uid': 'fireactions-host-down',
+    'title': 'Fireactions host not answering',
+    'expr': 'up{job="fireactions"} == bool 0',
+    'summary': '{{ $labels.instance }} has not answered a scrape for 5 minutes',
+    'description': 'The host or its fireactions service is down, so its runners take no jobs.',
+  },
+] %}
+apiVersion: 1
+
+{% if monitoring_alert_ntfy_url | length > 0 %}
+contactPoints:
+  - orgId: 1
+    name: ntfy
+    receivers:
+      - uid: ntfy
+        type: webhook
+        settings:
+          # template=grafana makes ntfy render the alert instead of raw JSON.
+          url: "{{ monitoring_alert_ntfy_url }}?template=grafana"
+          httpMethod: POST
+
+{% endif %}
+groups:
+  - orgId: 1
+    name: fireactions
+    folder: Fireactions
+    interval: 1m
+    rules:
+{% for rule in rules %}
+      - uid: {{ rule.uid }}
+        title: {{ rule.title }}
+        condition: B
+        for: 5m
+        # An empty result is the healthy state of the first rule.
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: {{ monitoring_grafana_datasource_uid }}
+            model:
+              refId: A
+              instant: true
+              expr: {{ rule.expr | to_json }}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: {{ rule.summary | to_json }}
+          description: {{ rule.description | to_json }}
+{% if monitoring_alert_ntfy_url | length > 0 %}
+        notification_settings:
+          receiver: ntfy
+{% endif %}
+{% endfor %}

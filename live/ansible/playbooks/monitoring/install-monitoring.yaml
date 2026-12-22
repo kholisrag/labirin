@@ -65,12 +65,17 @@
     #
     # Delegated to localhost so the next play, which runs there, reads it as an
     # ordinary variable. `run_once` because it is one list, not one per host.
-    - name: Record the node_exporter scrape targets
+    - name: Record the node_exporter and Fireactions scrape targets
       ansible.builtin.set_fact:
         monitoring_node_exporter_targets: >-
           {{ ansible_play_hosts_all
              | map('extract', hostvars, 'ansible_host')
              | map('regex_replace', '^(.+)$', '\1:' ~ monitoring_node_exporter_port)
+             | list }}
+        monitoring_fireactions_targets: >-
+          {{ ansible_play_hosts_all
+             | map('extract', hostvars, 'ansible_host')
+             | map('regex_replace', '^(.+)$', '\1:' ~ monitoring_fireactions_metrics_port)
              | list }}
       run_once: true
       delegate_to: localhost
@@ -384,6 +389,7 @@
         - "{{ monitoring_prometheus_data_dir }}"
         - "{{ monitoring_grafana_data_dir }}"
         - "{{ monitoring_grafana_datasource_dir }}"
+        - "{{ monitoring_grafana_alerting_dir }}"
       register: monitoring_mkdir
       changed_when: monitoring_mkdir.json.code | default(0) == 200
       # Hence keying off the BODY code, not the status. Anything that is not a
@@ -451,6 +457,9 @@
             # Grafana applies provisioning at startup only. Without this a
             # changed datasource sits on disk and the UI keeps serving the old
             # one, which reads as the template not having been written at all.
+            restarts: "{{ monitoring_grafana_container }}"
+          - path: "{{ monitoring_grafana_alerting_file }}"
+            content: "{{ lookup('template', 'templates/grafana-alerting.yml.j2') }}"
             restarts: "{{ monitoring_grafana_container }}"
       tags:
         - monitoring
@@ -559,6 +568,9 @@
           uid: "{{ monitoring_prometheus_uid }}"
           gid: "{{ monitoring_prometheus_gid }}"
         - path: "{{ monitoring_grafana_datasource_file }}"
+          uid: "{{ monitoring_grafana_uid }}"
+          gid: "{{ monitoring_grafana_gid }}"
+        - path: "{{ monitoring_grafana_alerting_file }}"
           uid: "{{ monitoring_grafana_uid }}"
           gid: "{{ monitoring_grafana_gid }}"
       loop_control:
@@ -840,6 +852,10 @@
             Exporters  : node_exporter {{ monitoring_node_exporter_version }} on
             {{ monitoring_node_exporter_targets | length }} Fireactions host(s),
             port {{ monitoring_node_exporter_port }}
+          - >-
+            Alerts     : {{ 'Fireactions pools, sent to ntfy'
+                            if monitoring_alert_ntfy_url | length > 0
+                            else 'evaluated in Grafana, NOBODY NOTIFIED - vault_monitoring_alert_ntfy_url is not set' }}
           - >-
             Shipping   : {{ 'Grafana Cloud, ' ~ (monitoring_remote_write_keep_metrics | length)
                             ~ ' metric names allowlisted'

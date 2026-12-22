@@ -806,6 +806,18 @@ A healthy boot shows `virtio_blk virtio0: [vda] ... 30.0 GiB` and reaches
   `/etc/containerd/config.toml` must be `<volume group>-<thin pool>`, i.e.
   `containerd-thinpool`. The playbook asserts `ctr plugins ls` shows devmapper
   `ok`, so this should surface at install time.
+- A pool stays below its replicas and the log shows no error — containerd may be
+  waiting on udev. `sudo dmsetup udevcookies` lists a cookie that is minutes old,
+  and `journalctl -u systemd-udevd` shows a worker `killed`. Restarting
+  Fireactions does not help. Release the wait with the cookie from that list; it
+  interrupts no microVM, and the pool refills within seconds:
+
+  ```bash
+  sudo dmsetup udevcomplete <cookie>
+  ```
+
+  `fireactions_udev_event_timeout_seconds` makes this rarer, and the
+  [monitoring](../monitoring/README.md) playbook alerts on it.
 - Runners never appear in GitHub — check the App is *installed* on that pool's
   scope, not just created. Each account needs its own installation. Org pools
   need **Self-hosted runners** read+write, repository pools need

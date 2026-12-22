@@ -136,6 +136,14 @@ fireactions_containerd_thinpool_metadata_size: 1G
 # `df -h /` in a job after a rollout.
 fireactions_containerd_base_image_size: "40GB"
 fireactions_containerd_address: /run/containerd/containerd.sock
+# How long udev lets one device event run before it kills the worker. Every
+# microVM gets a new thin device, and containerd's `dmsetup create` waits for
+# udev to finish with it, with no timeout of its own. On 2026-12-22 image builds
+# had the disks saturated, udev hit its default of 180 on two hosts and killed
+# the worker, and those hosts created no microVM again until someone ran
+# `dmsetup udevcomplete` (README.md, Troubleshooting). A longer wait lets a slow
+# event finish; it does not make the disk faster.
+fireactions_udev_event_timeout_seconds: 600
 fireactions_containerd_namespace: fireactions
 
 # --------------------------------------------

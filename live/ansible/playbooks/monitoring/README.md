@@ -105,9 +105,9 @@ containers have just started against current files.
 
 ## What it scrapes
 
-Four jobs: this stack's own two, the
-[Actions cache server](../gha-cache/README.md) next door, and `node_exporter` on
-the [Fireactions](../fireactions/README.md) hosts.
+Five jobs: this stack's own two, the
+[Actions cache server](../gha-cache/README.md) next door, and `node_exporter` and
+Fireactions itself on the [Fireactions](../fireactions/README.md) hosts.
 
 | Job | Target | Why |
 | --- | --- | --- |
@@ -115,6 +115,7 @@ the [Fireactions](../fireactions/README.md) hosts.
 | `grafana` | `grafana:3000` | the same |
 | `gha-cache` | `gha-cache:3000` | `cache_requests_total`, `cache_uploads_total`, `cache_storage_bytes` |
 | `node` | each Fireactions host on `:9100` | the transmit counters — see [below](#node_exporter-on-the-fireactions-hosts) |
+| `fireactions` | each Fireactions host on `:8081` | pool size, for the [alerts](#alerts) |
 
 Everything else on the estate is still unscraped, and that is still the honest
 state of it. `node_exporter` on the PVE hosts and cAdvisor for this box's
@@ -131,15 +132,13 @@ box** takes its container name, and is reached over the bridge below.
 **The `node` job is the exception, and it is one because the addresses are not
 knowable from here.** The Fireactions hosts are the only group in this tree with
 no IP written down anywhere: their inventory carries A records so that it
-resolves from something other than one operator's laptop, and the four targets
-are read straight out of it. Writing four addresses here to satisfy the
+resolves from something other than one operator's laptop, and the targets
+are read straight out of it. Writing the addresses here to satisfy the
 preference would put the host list in a second place and make it wrong the first
-time a reservation moved. The cost is that those four targets go down with
+time a reservation moved. The cost is that those targets go down with
 Unbound — visibly, as `up == 0`, which is forwarded.
 
-Alertmanager is not here either. It is a third container plus a routing decision
-— who gets woken, on what, through ntfy or e-mail — which is a playbook, not an
-empty stanza pretending to be wired up.
+There is no Alertmanager: Grafana evaluates the alerts and sends them itself.
 
 ### Reaching another stack
 
@@ -272,6 +271,33 @@ process reads `/proc` and `/sys` and writes nothing.
 - **The last task scrapes the exporter from the host itself.** That proves the
   process is up and listening, and *not* that Prometheus can reach it — that
   half is the `up` series, which is in the allowlist for exactly this reason.
+
+## Alerts
+
+`templates/grafana-alerting.yml.j2` provisions two rules into the Grafana on this
+box:
+
+| Rule | Fires when |
+| --- | --- |
+| Fireactions pool stopped refilling | an active pool is below its replicas and has created no microVM for 10 minutes, for 5 minutes |
+| Fireactions host not answering | a host's `:8081` has not answered a scrape for 5 minutes |
+
+The first is what fireactions-02 and -05 did on 2026-12-22: they lost their
+runners one by one with no error in the log, and nothing noticed for hours. A pool
+that is busy but still replacing its microVMs does not fire, and neither does one
+paused by a drain. The fix is in the
+[Fireactions README](../fireactions/README.md#troubleshooting).
+
+Notifications go to one ntfy topic. Set it once, with a topic name nobody can
+guess, because that ntfy has no login:
+
+```bash
+ansible-vault edit live/ansible/playbooks/monitoring/vars/vault.yaml
+# vault_monitoring_alert_ntfy_url: https://<ntfy-host>/<topic>
+```
+
+Until then the rules run and show in Grafana, but nobody is notified. Grafana and
+ntfy both run on the 1Panel guest, so an outage of that guest sends nothing.
 
 ## Shipping metrics to Grafana Cloud
 

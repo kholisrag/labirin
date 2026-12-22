@@ -3,6 +3,48 @@
 # Fireactions orchestrator
 # ============================================
 
+# Fireactions pulls a missing runner image only after its restart, and the host
+# has no runners until that pull is unpacked: 8 minutes on fireactions-06 on
+# 2026-12-22. Pulling first lets the old runners work through it.
+#
+# First in this file, ahead of the tasks here that notify a restart: a failed
+# pull stops the play, a stopped play drops its notifications, and the next run
+# would see nothing changed and never restart.
+#
+# UNPACKED is the column that matters. A pull registers the image before it
+# unpacks it, so an interrupted one leaves an image that Fireactions takes for
+# present. `images check -q` lists that image too, despite its help text.
+- name: Pull the runner images before anything restarts Fireactions
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      ready() {
+        "$CTR" --address "$ADDR" -n "$NS" images check --snapshotter devmapper "name==$1" |
+          awk -v ref="$1" '$1 == ref && $4 == "complete" && $NF == "true" { ok = 1 } END { exit !ok }'
+      }
+      for ref in $IMAGES; do
+        if ready "$ref"; then continue; fi
+        # stdout is a progress bar, redrawn for as long as the pull takes.
+        "$CTR" --address "$ADDR" -n "$NS" images pull --snapshotter devmapper "$ref" >/dev/null
+        if ! ready "$ref"; then
+          echo "$ref is not unpacked after its pull" >&2
+          exit 1
+        fi
+        echo "pulled $ref"
+      done
+    executable: /bin/bash
+  environment:
+    CTR: "{{ fireactions_bin_dir }}/ctr"
+    ADDR: "{{ fireactions_containerd_address }}"
+    NS: "{{ fireactions_containerd_namespace }}"
+    IMAGES: "{{ fireactions_pools | map(attribute='runner') | map(attribute='image') | unique | join(' ') }}"
+  async: 3600
+  poll: 15
+  register: fireactions_image_pull
+  changed_when: "'pulled ' in fireactions_image_pull.stdout | default('')"
+  tags:
+    - fireactions
+
 - name: Check the installed Fireactions version
   ansible.builtin.command:
     cmd: "{{ fireactions_bin_dir }}/fireactions version"

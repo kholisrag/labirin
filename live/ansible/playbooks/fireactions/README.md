@@ -818,6 +818,13 @@ A healthy boot shows `virtio_blk virtio0: [vda] ... 30.0 GiB` and reaches
 
   `fireactions_udev_event_timeout_seconds` makes this rarer, and the
   [monitoring](../monitoring/README.md) playbook alerts on it.
+- Several jobs on one host lose their runner in the same second — the host ran out
+  of memory. `journalctl -k | grep 'Out of memory'` names the `firecracker`
+  process the kernel killed. Until `OOMPolicy=continue` was set, systemd then
+  stopped Fireactions and every other microVM on the host: on 2026-12-22 one
+  `large` at its 12 GiB took eight others with it. Now only the killed microVM's
+  job is lost, but the host is still short of memory, so find the job that filled
+  it.
 - Runners never appear in GitHub — check the App is *installed* on that pool's
   scope, not just created. Each account needs its own installation. Org pools
   need **Self-hosted runners** read+write, repository pools need

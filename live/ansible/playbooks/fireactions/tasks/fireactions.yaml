@@ -88,6 +88,35 @@
     - fireactions
 
 # --------------------------------------------
+# udev
+# --------------------------------------------
+# Here and not in tasks/containerd.yaml, whose devices it is about, because the
+# unattended apply runs `--tags fireactions` only. Reloading udev restarts
+# neither containerd nor Fireactions, so running microVMs are not touched.
+- name: Create the udev configuration drop-in directory
+  ansible.builtin.file:
+    path: /etc/udev/udev.conf.d
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - fireactions
+
+- name: Raise the udev event timeout
+  ansible.builtin.copy:
+    dest: /etc/udev/udev.conf.d/50-fireactions.conf
+    content: |
+      # Managed by Ansible - live/ansible/playbooks/fireactions/
+      event_timeout={{ fireactions_udev_event_timeout_seconds }}
+    mode: "0644"
+    owner: root
+    group: root
+  notify: Reload udev
+  tags:
+    - fireactions
+
+# --------------------------------------------
 # Configuration
 # --------------------------------------------
 - name: Create the Fireactions configuration directory

@@ -79,6 +79,11 @@
         daemon_reload: true
       when: fireactions_service_unit_exists | default(false) | bool
 
+    - name: Reload udev
+      ansible.builtin.systemd_service:
+        name: systemd-udevd
+        state: reloaded
+
     - name: Reload fireactions-egress
       ansible.builtin.systemd_service:
         name: fireactions-egress

@@ -131,11 +131,12 @@ services:
       # Grafana's own SQLite database - dashboards, users, API keys, and the
       # admin account created from the two variables above.
       - ./grafana/data:/var/lib/grafana
-      # ONLY the datasources directory, not the whole provisioning tree. Binding
-      # /etc/grafana/provisioning would shadow the image's own alerting/,
-      # dashboards/ and plugins/ subdirectories with an empty host directory;
-      # mounting one level deeper leaves them intact.
+      # ONLY these two directories, not the whole provisioning tree. Binding
+      # /etc/grafana/provisioning would shadow the image's own dashboards/ and
+      # plugins/ subdirectories with an empty host directory; mounting one level
+      # deeper leaves them intact.
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting
 
     healthcheck:
       # Alpine base, so busybox wget. /api/health needs no authentication and

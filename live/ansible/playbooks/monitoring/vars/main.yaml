@@ -148,6 +148,11 @@ monitoring_node_exporter_version: "1.12.1"
 # Fireactions itself is on 8081 and Containerd has no TCP listener at all.
 monitoring_node_exporter_port: 9100
 
+# Fireactions' own /metrics on the same hosts: the port half of
+# fireactions_metrics_address in ../fireactions/vars/main.yaml. The `fireactions`
+# scrape job and the pool alerts read it.
+monitoring_fireactions_metrics_port: 8081
+
 monitoring_node_exporter_bin_dir: /usr/local/bin
 monitoring_node_exporter_bin: "{{ monitoring_node_exporter_bin_dir }}/node_exporter"
 monitoring_node_exporter_unit: /etc/systemd/system/node_exporter.service
@@ -255,6 +260,11 @@ monitoring_scrape_configs:
   # nothing.
   - job_name: node
     targets: "{{ monitoring_node_exporter_targets }}"
+
+  # Fireactions itself, on the same hosts: pool size, wanted size and how many
+  # microVMs it has created.
+  - job_name: fireactions
+    targets: "{{ monitoring_fireactions_targets }}"
 
 # ============================================
 # Remote write - Grafana Cloud
@@ -412,10 +422,23 @@ monitoring_grafana_data_dir: "{{ monitoring_grafana_dir }}/data"
 monitoring_grafana_datasource_dir: "{{ monitoring_grafana_dir }}/provisioning/datasources"
 monitoring_grafana_datasource_file: "{{ monitoring_grafana_datasource_dir }}/prometheus.yml"
 
+monitoring_grafana_alerting_dir: "{{ monitoring_grafana_dir }}/provisioning/alerting"
+monitoring_grafana_alerting_file: "{{ monitoring_grafana_alerting_dir }}/fireactions.yml"
+
+# Where the alerts go: a full ntfy topic URL, https://<ntfy-host>/<topic>.
+# Vaulted because this ntfy has no login, so whoever knows the topic can read it
+# and post to it. While it is unset the rules still run and show in Grafana, but
+# nobody is notified; the post-install output says so.
+monitoring_alert_ntfy_url: "{{ vault_monitoring_alert_ntfy_url | default('') }}"
+
 # The datasource is provisioned from a file rather than clicked in the UI, so a
 # rebuilt stack comes back with it. `isDefault` matters more than it looks -
 # every dashboard that does not name a datasource explicitly resolves to it.
 monitoring_grafana_datasource_name: Prometheus
+# Fixed, because the alert rules can only name a datasource by uid. This is the
+# uid Grafana had generated from the name before it was set here; changing it
+# breaks every dashboard that refers to the datasource.
+monitoring_grafana_datasource_uid: PBFA97CFB590B2093
 
 # ============================================
 # Public names

@@ -16,9 +16,8 @@ global:
     {{ key }}: "{{ value }}"
 {% endfor %}
 
-# No alerting or rule_files yet. Alertmanager is a third container and a routing
-# decision - who gets woken, on what, through which of ntfy or e-mail - and that
-# is its own playbook rather than an empty stanza here pretending to be wired up.
+# No alerting or rule_files: Grafana evaluates the alerts and sends them itself
+# (grafana-alerting.yml.j2), so there is no Alertmanager to point at.
 
 scrape_configs:
 {% for job in monitoring_scrape_configs %}

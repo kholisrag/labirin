@@ -395,7 +395,7 @@ verification ever does fail, the fix is `NODE_EXTRA_CA_CERTS` — **never**
 than the client's chunk size arrives as one PUT, so the cap has to cover a whole
 archive rather than a chunk. `proxy-gha-cache.conf.j2` sets `client_max_body_size
 2g` and turns `proxy_request_buffering` off — without the second one nginx
-spools every upload to the 1Panel guest's 50 GiB root disk before forwarding a
+spools every upload to the 1Panel guest's 300 GiB root disk before forwarding a
 byte.
 
 **Joining `1panel-network` puts this container next to every other app on the

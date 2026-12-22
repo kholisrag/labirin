@@ -61,7 +61,7 @@ monitoring_prometheus_data_dir: "{{ monitoring_prometheus_dir }}/data"
 
 # BOTH bounds, because either one alone lets the other run away. The time bound
 # is what you reason about ("a quarter of history"); the size bound is what
-# stops a scrape-target explosion filling the 1Panel guest's 50 GiB root disk,
+# stops a scrape-target explosion filling the 1Panel guest's 300 GiB root disk,
 # which is shared with every other app on the box.
 monitoring_prometheus_retention_time: 90d
 monitoring_prometheus_retention_size: 20GB

@@ -442,7 +442,7 @@ result is a container restart-looping on a permission error.
 Retention is bounded on **both** axes —
 `--storage.tsdb.retention.time=90d` and `--storage.tsdb.retention.size=20GB`.
 The time bound is what you reason about; the size bound is what stops a
-scrape-target explosion filling the guest's 50 GiB root disk, which is shared
+scrape-target explosion filling the guest's 300 GiB root disk, which is shared
 with every other app on the box.
 
 ## Files

@@ -205,7 +205,7 @@ root-owned until the container fails with
 `install-athens.yaml` checks `json.code` for this reason.
 
 **The cache only grows.** Athens has no retention policy — nothing evicts a
-module once stored. It lives on the 1Panel guest's 50 GiB root disk alongside
+module once stored. It lives on the 1Panel guest's 300 GiB root disk alongside
 every other app on that box. Watch it; Go module zips are small individually
 but the transitive closure of a few large projects is not. Clearing it is
 `docker compose down`, delete `data/`, `docker compose up` — the next build

@@ -253,6 +253,12 @@ alone: 3 microVMs of the small shape, labels `self-hosted` and
 `fireactions-infra`. The shared tiers lose one host, 6 `small`, 2 `medium` and 1
 `large`.
 
+**This pool is trying the Ubuntu 26.04 runner image**, set by
+`fireactions_infra_runner_image` in `vars/main.yaml`; every other pool stays on
+24.04. To go back, set the pool's `image` to `fireactions_runner_image` and
+merge: only fireactions-06 drains and restarts, and it pulls the 24.04 image
+from Harbor again. The image repository's bump job does not move this tag.
+
 **Rolling it out takes two applies, in this order.** Merging runs the
 unattended `--tags fireactions`, which moves the host's pools; the firewall is
 not in that tag, so then run, from the repo root:

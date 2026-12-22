@@ -318,6 +318,18 @@ fireactions_registry_mirror: "{{ vault_harbor_registry_host }}"
 # escape hatch until this rebuild landed.
 fireactions_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo }}:1ca2c98f76f2c821f3b5461a5862b219d3c6b806366575f333b3b9680fdb09fb-664bdc0"
 
+# The Ubuntu 26.04 trial, on the fireactions-infra pool only. It is the first
+# time that image boots under Firecracker and runs real jobs. That pool is a
+# whole host (fireactions-06) with its own label, so a bad image stops
+# garwa-app's infra-plan and infra-apply and no other job. The image has no
+# garwa-app pnpm store or Gradle dependency cache, which those two do not use.
+#
+# To go back, point the pool's `image` at fireactions_runner_image again.
+#
+# The image repository's labirin-bump job moves fireactions_runner_image only,
+# so this tag is moved by hand. The vaulted path ends in ubuntu24.04.
+fireactions_infra_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo | replace('ubuntu24.04', 'ubuntu26.04') }}:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd-3c1594b"
+
 # --------------------------------------------
 # Pools
 # --------------------------------------------
@@ -450,7 +462,7 @@ fireactions_infra_pools:
     shutdown_on_exit: true
     runner:
       name: fireactions-infra
-      image: "{{ fireactions_runner_image }}"
+      image: "{{ fireactions_infra_runner_image }}"
       image_pull_policy: IfNotPresent
       group_id: "{{ fireactions_github_runner_group_id | int }}"
       organization: "{{ fireactions_github_organization }}"

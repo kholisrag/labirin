@@ -115,6 +115,10 @@ services:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
 
+      # Also from .env. grafana-alerting.yml.j2 refers to them by name.
+      PUSHOVER_API_TOKEN: ${PUSHOVER_API_TOKEN}
+      PUSHOVER_USER_KEY: ${PUSHOVER_USER_KEY}
+
       # Already Grafana's default. Set explicitly because this instance is the
       # authenticated front door to an unauthenticated Prometheus, so the one
       # setting that decides whether a stranger can mint themselves an account

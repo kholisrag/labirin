@@ -288,16 +288,19 @@ that is busy but still replacing its microVMs does not fire, and neither does on
 paused by a drain. The fix is in the
 [Fireactions README](../fireactions/README.md#troubleshooting).
 
-Notifications go to one ntfy topic. Set it once, with a topic name nobody can
-guess, because that ntfy has no login:
+Notifications go to Pushover. Create an application at
+[pushover.net/apps/build](https://pushover.net/apps/build) for the token; the user
+key is on the Pushover dashboard:
 
 ```bash
 ansible-vault edit live/ansible/playbooks/monitoring/vars/vault.yaml
-# vault_monitoring_alert_ntfy_url: https://<ntfy-host>/<topic>
+# vault_monitoring_alert_pushover_token: <application token>
+# vault_monitoring_alert_pushover_user_key: <user key>
 ```
 
-Until then the rules run and show in Grafana, but nobody is notified. Grafana and
-ntfy both run on the 1Panel guest, so an outage of that guest sends nothing.
+Until both are set the rules run and show in Grafana, but nobody is notified.
+Grafana runs on the 1Panel guest and sends over the internet, so an outage of
+either sends nothing.
 
 ## Shipping metrics to Grafana Cloud
 

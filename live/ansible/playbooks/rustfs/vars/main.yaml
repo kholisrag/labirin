@@ -274,6 +274,26 @@ rustfs_policies:
             - s3:ListMultipartUploadParts
           Resource:
             - arn:aws:s3:::gha-artifacts/*
+  # The action archive filler on the Harbor VM (fireactions-images README §22):
+  # uploads tarballs and the signed manifest, and prunes what it stopped
+  # seeing. Nothing outside the bucket. It is the bucket's only writer.
+  - name: gha-action-archives-rw
+    document:
+      Version: "2012-10-17"
+      Statement:
+        - Effect: Allow
+          Action:
+            - s3:ListBucket
+            - s3:GetBucketLocation
+          Resource:
+            - arn:aws:s3:::gha-action-archives
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:DeleteObject
+          Resource:
+            - arn:aws:s3:::gha-action-archives/*
 
 # Users. In RustFS a user IS a key pair: `access_key` is the username and
 # `secret_key` its secret, and that pair is what the consumer signs with.
@@ -305,10 +325,40 @@ rustfs_users:
     secret_key: "{{ vault_gha_artifacts_s3_secret_key | default('') }}"
     policies:
       - gha-artifacts-rw
+  # The action archive filler. Its consumer is the Harbor VM, so the pair lives
+  # in harbor/vars/vault.yaml, written by harbor/action-archives-wizard.sh.
+  - access_key: "{{ vault_action_archives_s3_access_key | default('') }}"
+    secret_key: "{{ vault_action_archives_s3_secret_key | default('') }}"
+    policies:
+      - gha-action-archives-rw
 
 # Access keys (usernames) that must not exist. Removal is immediate and takes
 # the user's access with it - only list a key once nothing signs with it.
 rustfs_users_absent: []
+
+# ============================================
+# Buckets with anonymous read (manage-iam.yaml)
+# ============================================
+# Created if missing, and their anonymous policy reconciled to `anonymous`.
+# Other buckets are still created by hand (README, "Creating buckets").
+#
+# gha-action-archives: every Fireactions microVM reads it at boot with no
+# credentials, so GetObject only - no listing, no writing. The objects are
+# public GitHub tarballs, and a microVM trusts only those a manifest signed on
+# the Harbor VM vouches for (fireactions-images README §22).
+rustfs_buckets:
+  - name: gha-action-archives
+    anonymous:
+      Version: "2012-10-17"
+      Statement:
+        - Effect: Allow
+          Principal:
+            AWS:
+              - "*"
+          Action:
+            - s3:GetObject
+          Resource:
+            - arn:aws:s3:::gha-action-archives/*
 
 # ============================================
 # Bucket lifecycle (manage-lifecycle.yaml)

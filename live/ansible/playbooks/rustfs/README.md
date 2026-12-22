@@ -376,7 +376,16 @@ still listed in `gha-artifacts` means it has not.
 
 ## Creating buckets
 
-Not managed here. There is no Ansible module that speaks SigV4 without pulling
+**A bucket that anonymous clients read is managed here**, in `rustfs_buckets`:
+`manage-iam.yaml` creates it if missing and sets its anonymous policy through
+`rc` as root (tag `buckets`). Today that is `gha-action-archives`, which every
+Fireactions microVM reads at boot without credentials, GetObject only. Its only
+writer is `gha-action-archives-filler` on the Harbor VM, and a microVM trusts a
+tarball only when a manifest signed on that VM vouches for it
+(fireactions-images README §22). A leaked read path therefore exposes public
+GitHub tarballs and nothing else.
+
+Every other bucket is not managed here. There is no Ansible module that speaks SigV4 without pulling
 in `amazon.aws` and boto3, and a bucket is not the kind of thing worth a
 hand-rolled signing implementation. Use the console, or aws-cli:
 

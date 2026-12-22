@@ -154,6 +154,33 @@
   tags:
     - fireactions
 
+# Without this, systemd stops the whole service when the kernel OOM-kills one
+# microVM, and every other microVM on the host dies with it (2026-12-22, README.md,
+# Troubleshooting). A drop-in and not a line in the unit, because a changed unit
+# drains and restarts Fireactions; this only needs the daemon_reload below.
+- name: Create the Fireactions unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/fireactions.service.d
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - fireactions
+
+- name: Keep Fireactions running when one microVM is OOM-killed
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/fireactions.service.d/oom-policy.conf
+    content: |
+      # Managed by Ansible - live/ansible/playbooks/fireactions/
+      [Service]
+      OOMPolicy=continue
+    mode: "0644"
+    owner: root
+    group: root
+  tags:
+    - fireactions
+
 - name: Enable and start Fireactions
   ansible.builtin.systemd_service:
     name: fireactions

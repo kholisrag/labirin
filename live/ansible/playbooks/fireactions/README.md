@@ -761,6 +761,11 @@ Two Fireactions behaviours rule out the simpler ways to do this. `pools scale`
 down stops whichever microVM it picks, busy or not. And `pools pause` alone
 leaves idle runners registered, still taking jobs that the restart would kill.
 
+A new runner image is pulled and unpacked before the drain starts, while the old
+runners keep taking jobs, so the restarted pools boot from it straight away. If
+the pull fails, the play stops there and the host keeps running the old image.
+Until the prune at the end of the play, both images sit in the thin pool.
+
 To see what a drain would do without changing anything:
 
 ```bash

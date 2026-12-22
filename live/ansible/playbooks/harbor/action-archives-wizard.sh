@@ -2,19 +2,18 @@
 # Put the action archive filler's secrets into harbor/vars/vault.yaml.
 #
 # A human runs this, never an agent: it reads the sops age identity from
-# Bitwarden and asks for a GitHub token. It writes three vault variables and
-# prints no secret:
+# Bitwarden. It writes two vault variables and prints no secret:
 #
 #   vault_action_archives_s3_access_key  gha-action-archives-filler
 #   vault_action_archives_s3_secret_key  48 random hex characters
-#   vault_action_archives_github_token   a fine-grained PAT, read-only
 #
-# A variable already in the vault is kept, so a second run changes nothing
-# (pass --replace-token to rotate the PAT). The bucket, the policy and the
-# RustFS user are not made here: manage-iam.yaml makes them from this vault.
+# A variable already in the vault is kept, so a second run changes nothing.
+# The bucket, the policy and the RustFS user are not made here:
+# manage-iam.yaml makes them from this vault. The filler reads GitHub with
+# read-only deploy keys generated on the Harbor VM, so no token is stored.
 #
 # Usage, from the repository root:
-#   live/ansible/playbooks/harbor/action-archives-wizard.sh --bw-item NAME [--dry-run] [--replace-token]
+#   live/ansible/playbooks/harbor/action-archives-wizard.sh --bw-item NAME [--dry-run]
 
 set -euo pipefail
 
@@ -22,7 +21,6 @@ readonly VAULT=live/ansible/playbooks/harbor/vars/vault.yaml
 readonly ACCESS_KEY=gha-action-archives-filler
 
 DRY_RUN=0
-REPLACE_TOKEN=0
 BW_ITEM=
 
 log() { printf '==> %s\n' "$*" >&2; }
@@ -37,7 +35,6 @@ parse_args() {
   while (($#)); do
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
-      --replace-token) REPLACE_TOKEN=1 ;;
       --bw-item) [[ $# -ge 2 ]] || die "--bw-item needs a value"; BW_ITEM="$2"; shift ;;
       -h | --help) usage 0 ;;
       *) die "unknown argument: $1" ;;
@@ -73,8 +70,7 @@ main() {
   log "2. decrypt .vault_pass.enc with it, into the same temporary directory"
   log "3. decrypt $VAULT"
   log "4. add $ACCESS_KEY and a random S3 secret, unless already present"
-  log "5. ask for the read-only GitHub token, unless present (or --replace-token)"
-  log "6. re-encrypt $VAULT; the temporary directory is removed on exit"
+  log "5. re-encrypt $VAULT; the temporary directory is removed on exit"
   if ((DRY_RUN)); then
     log "dry run: nothing read, nothing written"
     return
@@ -107,20 +103,8 @@ main() {
     log "generated the filler's S3 secret"
   fi
 
-  if ((REPLACE_TOKEN)) || ! has_var vault_action_archives_github_token "$tmp/vault.yaml"; then
-    local token
-    printf 'Fine-grained PAT (Contents + Pull requests: read, garwa-app and fireactions-images): ' >&2
-    IFS= read -rs token
-    printf '\n' >&2
-    [[ "$token" =~ ^github_pat_[A-Za-z0-9_]+$ ]] || die "that is not a fine-grained PAT (github_pat_...)"
-    grep -v '^vault_action_archives_github_token:' "$tmp/vault.yaml" >"$tmp/vault.next" || true
-    printf 'vault_action_archives_github_token: "%s"\n' "$token" >>"$tmp/vault.next"
-    mv "$tmp/vault.next" "$tmp/vault.yaml"
-    changed=1
-  fi
-
   if ((changed == 0)); then
-    log "all three variables are already in $VAULT; nothing changed"
+    log "both variables are already in $VAULT; nothing changed"
     return
   fi
   vault encrypt --vault-password-file "$tmp/vault_pass" "$tmp/vault.yaml" >/dev/null 2>&1 \

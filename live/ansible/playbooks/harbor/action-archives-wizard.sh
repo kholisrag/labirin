@@ -12,8 +12,15 @@
 # manage-iam.yaml makes them from this vault. The filler reads GitHub with
 # read-only deploy keys generated on the Harbor VM, so no token is stored.
 #
+# --apply-iam HOST then runs rustfs/manage-iam.yaml against the RustFS guest at
+# HOST (as `ansible`, over the SSH keys this machine already has), after you
+# answer y. It creates the gha-action-archives bucket and its anonymous policy,
+# and the filler's policy and user; everything else it declares is already
+# live and stays as is. (No --check run: the play's read tasks are commands,
+# which check mode skips, so it cannot preview.)
+#
 # Usage, from the repository root:
-#   live/ansible/playbooks/harbor/action-archives-wizard.sh --bw-item NAME [--dry-run]
+#   live/ansible/playbooks/harbor/action-archives-wizard.sh --bw-item NAME [--apply-iam HOST] [--dry-run]
 
 set -euo pipefail
 
@@ -22,6 +29,7 @@ readonly ACCESS_KEY=gha-action-archives-filler
 
 DRY_RUN=0
 BW_ITEM=
+IAM_HOST=
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -36,6 +44,7 @@ parse_args() {
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
       --bw-item) [[ $# -ge 2 ]] || die "--bw-item needs a value"; BW_ITEM="$2"; shift ;;
+      --apply-iam) [[ $# -ge 2 ]] || die "--apply-iam needs the RustFS guest's address"; IAM_HOST="$2"; shift ;;
       -h | --help) usage 0 ;;
       *) die "unknown argument: $1" ;;
     esac
@@ -60,6 +69,13 @@ preflight() {
 
 vault() { uvx --quiet --from ansible-core ansible-vault "$@"; }
 
+manage_iam() {
+  uvx --quiet --python 3.13 --from ansible-core==2.21.2 ansible-playbook \
+    -i live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/rustfs/inventory.yaml \
+    -e "ansible_host=$IAM_HOST" -e ansible_user=ansible \
+    --vault-password-file "$1" live/ansible/playbooks/rustfs/manage-iam.yaml "${@:2}"
+}
+
 has_var() { grep -q "^$1:" "$2"; }
 
 main() {
@@ -71,6 +87,9 @@ main() {
   log "3. decrypt $VAULT"
   log "4. add $ACCESS_KEY and a random S3 secret, unless already present"
   log "5. re-encrypt $VAULT; the temporary directory is removed on exit"
+  if [[ -n "$IAM_HOST" ]]; then
+    log "6. run rustfs/manage-iam.yaml against $IAM_HOST after you answer y"
+  fi
   if ((DRY_RUN)); then
     log "dry run: nothing read, nothing written"
     return
@@ -105,12 +124,22 @@ main() {
 
   if ((changed == 0)); then
     log "both variables are already in $VAULT; nothing changed"
-    return
+  else
+    vault encrypt --vault-password-file "$tmp/vault_pass" "$tmp/vault.yaml" >/dev/null 2>&1 \
+      || die "could not re-encrypt; $VAULT is unchanged"
+    cat "$tmp/vault.yaml" >"$VAULT"
+    log "$VAULT is re-encrypted. Tell the agent, and it commits the file."
   fi
-  vault encrypt --vault-password-file "$tmp/vault_pass" "$tmp/vault.yaml" >/dev/null 2>&1 \
-    || die "could not re-encrypt; $VAULT is unchanged"
-  cat "$tmp/vault.yaml" >"$VAULT"
-  log "done: $VAULT is re-encrypted. Tell the agent, and it commits the file."
+
+  [[ -n "$IAM_HOST" ]] || { log "done"; return; }
+  ((changed == 0)) || die "commit and merge the vault change before --apply-iam"
+  log "manage-iam.yaml will create, on $IAM_HOST: bucket gha-action-archives with"
+  log "anonymous GetObject only; policy gha-action-archives-rw; user $ACCESS_KEY"
+  local answer
+  read -rp "Apply to RustFS? [y/N] " answer
+  [[ "$answer" == y ]] || { log "not applied"; return; }
+  manage_iam "$tmp/vault_pass" || die "manage-iam.yaml failed"
+  log "done: manage-iam.yaml applied. Tell the agent."
 }
 
 main "$@"

@@ -1,0 +1,93 @@
+---
+# One bucket. Included once per entry of rustfs_buckets as `rustfs_bucket`.
+#
+# Creates the bucket if missing, then makes its anonymous policy exactly
+# `rustfs_bucket.anonymous`. Compared as parsed JSON, like tasks/iam-policy.yaml,
+# so a policy that already matches is not rewritten.
+
+- name: "Create the bucket if missing: {{ rustfs_bucket.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ rustfs_cli_binary_path }}"
+      - mb
+      - --ignore-existing
+      - "{{ rustfs_cli_alias }}/{{ rustfs_bucket.name }}"
+  environment: "{{ rustfs_cli_env }}"
+  no_log: true
+  register: rustfs_bucket_mb
+  changed_when: "'already exists' not in (rustfs_bucket_mb.stdout + rustfs_bucket_mb.stderr) | lower"
+  tags:
+    - buckets
+
+# A bucket with no policy answers non-zero; that only means "write it".
+- name: "Read the anonymous policy of {{ rustfs_bucket.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ rustfs_cli_binary_path }}"
+      - bucket
+      - anonymous
+      - get-json
+      - "{{ rustfs_cli_alias }}/{{ rustfs_bucket.name }}"
+  environment: "{{ rustfs_cli_env }}"
+  no_log: true
+  register: rustfs_bucket_policy_current
+  changed_when: false
+  failed_when: false
+  tags:
+    - buckets
+
+- name: "Decide whether to write the anonymous policy of {{ rustfs_bucket.name }}"
+  vars:
+    rustfs_bucket_policy_text: "{{ rustfs_bucket_policy_current.stdout | trim }}"
+  ansible.builtin.set_fact:
+    rustfs_bucket_policy_needs_write: >-
+      {{ rustfs_bucket_policy_current.rc != 0
+         or not rustfs_bucket_policy_text.startswith('{')
+         or (rustfs_bucket_policy_text | from_json) != rustfs_bucket.anonymous }}
+  tags:
+    - buckets
+
+- name: "Stage the anonymous policy of {{ rustfs_bucket.name }}"
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .anonymous.json
+  register: rustfs_bucket_policy_file
+  when: rustfs_bucket_policy_needs_write | bool
+  changed_when: false
+  tags:
+    - buckets
+
+- name: "Write the anonymous policy of {{ rustfs_bucket.name }}"
+  ansible.builtin.copy:
+    content: "{{ rustfs_bucket.anonymous | to_nice_json }}"
+    dest: "{{ rustfs_bucket_policy_file.path }}"
+    mode: "0600"
+  when: rustfs_bucket_policy_needs_write | bool
+  changed_when: false
+  tags:
+    - buckets
+
+- name: "Set the anonymous policy of {{ rustfs_bucket.name }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ rustfs_cli_binary_path }}"
+      - bucket
+      - anonymous
+      - set-json
+      - "{{ rustfs_bucket_policy_file.path }}"
+      - "{{ rustfs_cli_alias }}/{{ rustfs_bucket.name }}"
+  environment: "{{ rustfs_cli_env }}"
+  no_log: true
+  when: rustfs_bucket_policy_needs_write | bool
+  changed_when: true
+  tags:
+    - buckets
+
+- name: "Remove the staged anonymous policy of {{ rustfs_bucket.name }}"
+  ansible.builtin.file:
+    path: "{{ rustfs_bucket_policy_file.path }}"
+    state: absent
+  when: rustfs_bucket_policy_needs_write | bool
+  changed_when: false
+  tags:
+    - buckets

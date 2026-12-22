@@ -13,8 +13,8 @@
 #   ansible-playbook -i live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/rustfs \
 #     live/ansible/playbooks/rustfs/manage-iam.yaml
 #
-# What is declared lives in vars/main.yaml: rustfs_policies, rustfs_users,
-# rustfs_users_absent. Read the comments there before rotating a key.
+# What is declared lives in vars/main.yaml: rustfs_buckets, rustfs_policies,
+# rustfs_users, rustfs_users_absent. Read the comments there before rotating a key.
 - name: Manage RustFS policies and users
   hosts: rustfs_all
   become: true
@@ -25,6 +25,7 @@
     # The consumer's vault, not a copy of its key here - same rule as
     # 1panel/manage-databases.yaml.
     - ../gha-cache/vars/vault.yaml
+    - ../harbor/vars/vault.yaml
 
   tasks:
     # A user created with an empty or placeholder key would still be created -
@@ -89,6 +90,16 @@
       no_log: true
       tags:
         - always
+
+    - name: Reconcile buckets with anonymous read
+      ansible.builtin.include_tasks:
+        file: tasks/bucket.yaml
+      loop: "{{ rustfs_buckets }}"
+      loop_control:
+        loop_var: rustfs_bucket
+        label: "{{ rustfs_bucket.name }}"
+      tags:
+        - buckets
 
     # Policies before users: attaching a policy that does not exist yet fails.
     - name: Reconcile policies

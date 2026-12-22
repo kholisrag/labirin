@@ -75,7 +75,7 @@ inputs = {
       ]
       cpu = [
         {
-          cores   = 2
+          cores   = 4
           type    = "x86-64-v2-AES"
           sockets = 2
           numa    = true
@@ -84,8 +84,8 @@ inputs = {
       ]
       memory = [
         {
-          dedicated = 8192
-          floating  = 4096
+          dedicated = 65536
+          floating  = 32768
         }
       ]
 
@@ -112,7 +112,7 @@ inputs = {
         {
           interface    = "scsi0"
           datastore_id = "local-lvm"
-          size         = 50
+          size         = 300
           cache        = "none"
           aio          = "io_uring"
           backup       = true

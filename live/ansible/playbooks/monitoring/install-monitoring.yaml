@@ -703,6 +703,10 @@
           GF_SECURITY_ADMIN_USER={{ monitoring_grafana_admin_user }}
 
           GF_SECURITY_ADMIN_PASSWORD={{ monitoring_grafana_admin_password }}
+
+          PUSHOVER_API_TOKEN={{ monitoring_alert_pushover_token }}
+
+          PUSHOVER_USER_KEY={{ monitoring_alert_pushover_user_key }}
       when: not monitoring_exists | bool
       register: monitoring_created
       # Same trap as the chown: a rejected body still answers HTTP 200.
@@ -734,6 +738,10 @@
           GF_SECURITY_ADMIN_USER={{ monitoring_grafana_admin_user }}
 
           GF_SECURITY_ADMIN_PASSWORD={{ monitoring_grafana_admin_password }}
+
+          PUSHOVER_API_TOKEN={{ monitoring_alert_pushover_token }}
+
+          PUSHOVER_USER_KEY={{ monitoring_alert_pushover_user_key }}
       when: monitoring_exists | bool
       register: monitoring_updated
       failed_when:
@@ -853,9 +861,9 @@
             {{ monitoring_node_exporter_targets | length }} Fireactions host(s),
             port {{ monitoring_node_exporter_port }}
           - >-
-            Alerts     : {{ 'Fireactions pools, sent to ntfy'
-                            if monitoring_alert_ntfy_url | length > 0
-                            else 'evaluated in Grafana, NOBODY NOTIFIED - vault_monitoring_alert_ntfy_url is not set' }}
+            Alerts     : {{ 'Fireactions pools, sent to Pushover'
+                            if monitoring_alert_pushover_enabled | bool
+                            else 'evaluated in Grafana, NOBODY NOTIFIED - vault_monitoring_alert_pushover_token or _user_key is not set' }}
           - >-
             Shipping   : {{ 'Grafana Cloud, ' ~ (monitoring_remote_write_keep_metrics | length)
                             ~ ' metric names allowlisted'

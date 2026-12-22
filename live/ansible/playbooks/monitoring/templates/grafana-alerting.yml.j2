@@ -24,17 +24,17 @@
 ] %}
 apiVersion: 1
 
-{% if monitoring_alert_ntfy_url | length > 0 %}
+{% if monitoring_alert_pushover_enabled | bool %}
 contactPoints:
   - orgId: 1
-    name: ntfy
+    name: pushover
     receivers:
-      - uid: ntfy
-        type: webhook
+      - uid: pushover
+        type: pushover
         settings:
-          # template=grafana makes ntfy render the alert instead of raw JSON.
-          url: "{{ monitoring_alert_ntfy_url }}?template=grafana"
-          httpMethod: POST
+          # Grafana fills these in from its environment.
+          apiToken: $PUSHOVER_API_TOKEN
+          userKey: $PUSHOVER_USER_KEY
 
 {% endif %}
 groups:
@@ -70,8 +70,8 @@ groups:
         annotations:
           summary: {{ rule.summary | to_json }}
           description: {{ rule.description | to_json }}
-{% if monitoring_alert_ntfy_url | length > 0 %}
+{% if monitoring_alert_pushover_enabled | bool %}
         notification_settings:
-          receiver: ntfy
+          receiver: pushover
 {% endif %}
 {% endfor %}

@@ -425,11 +425,15 @@ monitoring_grafana_datasource_file: "{{ monitoring_grafana_datasource_dir }}/pro
 monitoring_grafana_alerting_dir: "{{ monitoring_grafana_dir }}/provisioning/alerting"
 monitoring_grafana_alerting_file: "{{ monitoring_grafana_alerting_dir }}/fireactions.yml"
 
-# Where the alerts go: a full ntfy topic URL, https://<ntfy-host>/<topic>.
-# Vaulted because this ntfy has no login, so whoever knows the topic can read it
-# and post to it. While it is unset the rules still run and show in Grafana, but
-# nobody is notified; the post-install output says so.
-monitoring_alert_ntfy_url: "{{ vault_monitoring_alert_ntfy_url | default('') }}"
+# Where the alerts go: a Pushover application token and the user key it sends to.
+# Both reach Grafana through the stack's .env, so the provisioning file carries
+# only their names. While either is unset the rules still run and show in Grafana,
+# but nobody is notified; the post-install output says so.
+monitoring_alert_pushover_token: "{{ vault_monitoring_alert_pushover_token | default('') }}"
+monitoring_alert_pushover_user_key: "{{ vault_monitoring_alert_pushover_user_key | default('') }}"
+monitoring_alert_pushover_enabled: >-
+  {{ monitoring_alert_pushover_token | length > 0
+     and monitoring_alert_pushover_user_key | length > 0 }}
 
 # The datasource is provisioned from a file rather than clicked in the UI, so a
 # rebuilt stack comes back with it. `isDefault` matters more than it looks -

@@ -1,0 +1,4 @@
+---
+# A rollout window is open on this host. Deleting this file closes it. See
+# playbooks/fireactions/README.md, "The canary".
+fireactions_canary: true

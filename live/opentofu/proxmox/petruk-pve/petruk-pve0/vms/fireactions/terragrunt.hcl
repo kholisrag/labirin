@@ -59,8 +59,8 @@ locals {
     # 113-117 since 2026-11-27: all four hosts were recreated (the 16 vCPU apply
     # replaced them) and a fifth and sixth added, so the block is contiguous.
     # containerd_disk_cache overrides the containerd disk's cache mode for one
-    # host (default "none", see vm_containerd_disk_cache below).
-    "fireactions-01" = { vm_id = 113, containerd_disk_cache = "writethrough" }
+    # host (see vm_containerd_disk_cache below).
+    "fireactions-01" = { vm_id = 113 }
     "fireactions-02" = { vm_id = 114 }
     "fireactions-03" = { vm_id = 115 }
     "fireactions-04" = { vm_id = 116 }
@@ -104,10 +104,12 @@ locals {
   # 14 MB written by one microVM from boot to exit (2026-12-23). With "none"
   # those reads reach the node's NVMe, which carries every VM disk. With
   # "writethrough" the node's page cache serves the repeated reads, and writes
-  # are still on disk before they complete. Being tried on fireactions-01 first
-  # (hosts map above); a changed cache mode needs the VM stopped and started,
-  # which reboot_after_update does, so drain the host before applying.
-  vm_containerd_disk_cache = "none"
+  # are still on disk before they complete. Measured on 2026-12-23 over the same
+  # 10 minutes: ~25 MB read per microVM with writethrough against ~547 MB with
+  # none. A changed cache mode stays pending until the VM is stopped and
+  # started (an apply alone does not do it), so drain the host, apply with
+  # -target, then `qm shutdown` and `qm start` it, one host at a time.
+  vm_containerd_disk_cache = "writethrough"
 
   vm_defaults = {
     node_name           = local.node_vars.locals.node

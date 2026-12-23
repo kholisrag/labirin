@@ -1,0 +1,127 @@
+---
+# atop records which process and which LV used the disk, so a slowdown can be
+# read back afterwards. Metrics from inside the VMs cannot show load that
+# comes from the host or from another VM.
+#
+# Its logs go to the `ssd` storage, not to the NVMe that backs local-lvm: that
+# NVMe is the disk under investigation. The configuration is written before the
+# package, because the package starts atop as soon as it is installed.
+#
+# Read a slowdown back (local time), `d` shows disk activity per process:
+#   atop -r /mnt/pve/ssd/atop/atop_YYYYMMDD -b 11:20 -e 11:25 -d
+#
+# Remove everything:
+#   apt-get purge atop
+#   rm -r /etc/systemd/system/atop.service.d /etc/systemd/system/atopacct.service /mnt/pve/ssd/atop
+#   systemctl daemon-reload
+- name: Record disk activity per process on the Proxmox VE host with atop
+  hosts: petruk_pve0
+  # No `become`: see manage-swapfile.yaml.
+  become: false
+  gather_facts: false
+
+  vars:
+    pve_atop_mountpoint: /mnt/pve/ssd
+    pve_atop_log_path: "{{ pve_atop_mountpoint }}/atop"
+    # The slowdowns last one to seven minutes.
+    pve_atop_interval_seconds: 15
+    # atop deletes a log once it is more than this many full days old, so up to
+    # nine daily files exist at a time.
+    pve_atop_keep_days: 7
+    # Hard limit per daily file. atop stops when it gets there and starts again
+    # with the next day's file.
+    pve_atop_max_file_size: 1G
+
+  handlers:
+    - name: Restart atop
+      ansible.builtin.systemd_service:
+        name: atop.service
+        state: restarted
+        daemon_reload: true
+      when: not (ansible_check_mode and pve_atop_package is changed)
+
+  tasks:
+    # Without the mount, the path falls through to the root filesystem on the
+    # NVMe.
+    - name: Assert the log storage is mounted
+      ansible.builtin.command:
+        cmd: findmnt --noheadings --output TARGET --mountpoint {{ pve_atop_mountpoint }}
+      register: pve_atop_findmnt
+      changed_when: false
+      check_mode: false
+      failed_when: pve_atop_findmnt.stdout | trim != pve_atop_mountpoint
+
+    # The logs hold full command lines, so only root may read them.
+    - name: Create the log directory
+      ansible.builtin.file:
+        path: "{{ pve_atop_log_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    # An empty ATOPACCT turns process accounting off. Its records carry no disk
+    # figures, and atop would otherwise write them under /var/cache on the NVMe.
+    - name: Configure atop
+      ansible.builtin.copy:
+        dest: /etc/default/atop
+        content: |
+          # Managed by labirin (playbooks/pve/install-atop.yaml).
+          LOGOPTS=""
+          LOGINTERVAL={{ pve_atop_interval_seconds }}
+          LOGGENERATIONS={{ pve_atop_keep_days }}
+          LOGPATH={{ pve_atop_log_path }}
+          ATOPACCT=""
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart atop
+
+    - name: Create the atop drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/atop.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Bind atop to its log storage and limit the file size
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/atop.service.d/labirin.conf
+        content: |
+          # Managed by labirin (playbooks/pve/install-atop.yaml).
+          [Unit]
+          RequiresMountsFor={{ pve_atop_mountpoint }}
+          AssertPathIsMountPoint={{ pve_atop_mountpoint }}
+
+          [Service]
+          LimitFSIZE={{ pve_atop_max_file_size }}
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart atop
+
+    # A symlink, not `masked: true`: the unit does not exist before the package.
+    - name: Mask the process accounting daemon
+      ansible.builtin.file:
+        src: /dev/null
+        dest: /etc/systemd/system/atopacct.service
+        state: link
+
+    # The default dpkg options keep the /etc/default/atop written above.
+    - name: Install atop
+      ansible.builtin.apt:
+        name: atop
+        state: present
+        update_cache: true
+        cache_valid_time: 86400
+      register: pve_atop_package
+
+    # A first --check has no unit to look at yet.
+    - name: Enable and start atop
+      ansible.builtin.systemd_service:
+        name: atop.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: not (ansible_check_mode and pve_atop_package is changed)

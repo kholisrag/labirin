@@ -1,0 +1,138 @@
+---
+# Extra host swap on the `ssd` storage (an enterprise SATA SSD), not on the
+# NVMe that backs local-lvm. Every VM disk lives on that NVMe, so swapping there
+# adds IO to the busiest device on the host. The installer's own swap LV
+# (/dev/pve/swap, priority -1) is left alone; this file gets a higher priority so
+# the kernel fills it first.
+- name: Manage the Proxmox VE host swapfile
+  hosts: petruk_pve0
+  # No `become`: the SSH config connects to petruk-pve0 as root, and Proxmox VE
+  # ships without sudo, so escalating root -> root fails with
+  # "/bin/sh: 1: sudo: not found".
+  become: false
+  gather_facts: false
+
+  vars:
+    pve_swapfile_mountpoint: /mnt/pve/ssd
+    pve_swapfile_path: "{{ pve_swapfile_mountpoint }}/swapfile"
+    pve_swapfile_size_gib: 32
+    # Higher than /dev/pve/swap (-1), so this file is used before the NVMe.
+    pve_swapfile_priority: 10
+
+  tasks:
+    # If the storage is not mounted, the path falls through to the root
+    # filesystem (96G, on the NVMe) and fallocate would fill it.
+    - name: Assert the swapfile's storage is mounted
+      ansible.builtin.command:
+        cmd: findmnt --noheadings --output TARGET --mountpoint {{ pve_swapfile_mountpoint }}
+      register: pve_swapfile_findmnt
+      changed_when: false
+      check_mode: false
+      failed_when: pve_swapfile_findmnt.stdout | trim != pve_swapfile_mountpoint
+      tags:
+        - swapfile
+
+    - name: Check for an existing swapfile
+      ansible.builtin.stat:
+        path: "{{ pve_swapfile_path }}"
+      register: pve_swapfile_stat
+      tags:
+        - swapfile
+
+    # Resizing means swapoff first, which pushes its pages back into RAM. Left
+    # to a human rather than done on a routine run.
+    - name: Refuse to silently resize an existing swapfile
+      ansible.builtin.assert:
+        that:
+          - pve_swapfile_stat.stat.size == pve_swapfile_size_gib * 1024 * 1024 * 1024
+        fail_msg: >-
+          {{ pve_swapfile_path }} is {{ (pve_swapfile_stat.stat.size / 1024**3) | round(1) }} GiB,
+          not {{ pve_swapfile_size_gib }} GiB. Resize by hand:
+          swapoff {{ pve_swapfile_path }} && rm {{ pve_swapfile_path }}, then re-run.
+      when: pve_swapfile_stat.stat.exists
+      tags:
+        - swapfile
+
+    - name: Allocate the swapfile
+      ansible.builtin.command:
+        cmd: fallocate -l {{ pve_swapfile_size_gib }}G {{ pve_swapfile_path }}
+        creates: "{{ pve_swapfile_path }}"
+      register: pve_swapfile_allocated
+      tags:
+        - swapfile
+
+    - name: Restrict the swapfile to root
+      ansible.builtin.file:
+        path: "{{ pve_swapfile_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      tags:
+        - swapfile
+
+    - name: Read the swapfile's signature
+      ansible.builtin.command:
+        cmd: blkid --match-tag TYPE --output value {{ pve_swapfile_path }}
+      register: pve_swapfile_blkid
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      tags:
+        - swapfile
+
+    - name: Format the swapfile
+      ansible.builtin.command:
+        cmd: mkswap {{ pve_swapfile_path }}
+      changed_when: true
+      when: pve_swapfile_blkid.stdout | trim != 'swap'
+      tags:
+        - swapfile
+
+    - name: Persist the swapfile in fstab
+      # nofail: a missing `ssd` disk must not drop the node into emergency mode.
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^{{ pve_swapfile_path | regex_escape }}\s'
+        line: "{{ pve_swapfile_path }} none swap sw,pri={{ pve_swapfile_priority }},nofail 0 0"
+        owner: root
+        group: root
+        mode: "0644"
+      tags:
+        - swapfile
+
+    - name: Read the active swap areas
+      ansible.builtin.slurp:
+        src: /proc/swaps
+      register: pve_swapfile_proc_swaps
+      tags:
+        - swapfile
+
+    # /proc/swaps columns: Filename Type Size Used Priority
+    - name: Find the swapfile's active priority
+      ansible.builtin.set_fact:
+        pve_swapfile_active_priority: >-
+          {{ (pve_swapfile_proc_swaps.content | b64decode).splitlines()
+             | select('match', pve_swapfile_path | regex_escape ~ '\s')
+             | map('split') | map('last') | first | default('') }}
+      tags:
+        - swapfile
+
+    # A changed priority needs swapoff first; the file is on an idle SSD and the
+    # host has RAM headroom, so this is cheap.
+    - name: Deactivate the swapfile to change its priority
+      ansible.builtin.command:
+        cmd: swapoff {{ pve_swapfile_path }}
+      changed_when: true
+      when:
+        - pve_swapfile_active_priority | length > 0
+        - pve_swapfile_active_priority | int != pve_swapfile_priority
+      tags:
+        - swapfile
+
+    - name: Activate the swapfile
+      ansible.builtin.command:
+        cmd: swapon --priority {{ pve_swapfile_priority }} {{ pve_swapfile_path }}
+      changed_when: true
+      when: pve_swapfile_active_priority | length == 0 or pve_swapfile_active_priority | int != pve_swapfile_priority
+      tags:
+        - swapfile

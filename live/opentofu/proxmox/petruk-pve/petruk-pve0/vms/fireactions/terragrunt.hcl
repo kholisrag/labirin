@@ -28,7 +28,7 @@ locals {
   #   allocation figure.
   #
   #   The swing factor is cantrik-01/02/03: 120 GiB allocated, ~9 GiB touched,
-  #   and balloon=0 so none of it can be reclaimed as Talos takes on workload.
+  #   and balloon=0 so none of it can be reclaimed.
   #   1panel is NOT slack either - it holds all 64 GiB and its guest genuinely
   #   uses ~49 GiB. If the node needs headroom back, shrink cantrik (or give it
   #   a balloon), not these hosts.

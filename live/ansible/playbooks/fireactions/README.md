@@ -676,7 +676,7 @@ per-host concurrency simply adds up.
 > treat a fifth host as needing headroom to come from somewhere first.
 >
 > The swing factor is `cantrik-01/02/03`: 120 GiB allocated, ~9 GiB touched,
-> `balloon=0` so none of it is reclaimable as Talos takes on workload. 1panel is
+> `balloon=0` so none of it is reclaimable. 1panel is
 > not slack either — it holds all 64 GiB and genuinely uses ~49 GiB. If you need
 > headroom back, shrink cantrik or give it a balloon.
 >

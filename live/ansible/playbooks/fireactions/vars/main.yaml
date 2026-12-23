@@ -435,10 +435,6 @@ fireactions_canary_labels:
   - self-hosted
   - fireactions-canary
 
-# The image the canary host alone boots during this window: ubuntu24.04 with
-# /tmp in memory (fireactions-images#99). Closing the window deletes this.
-fireactions_canary_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo }}:1ca2c98f76f2c821f3b5461a5862b219d3c6b806366575f333b3b9680fdb09fb-ed34068"
-
 # THE INFRA HOST. A host carrying `fireactions_infra_host: true` in the
 # fireactions inventory's host_vars runs ONLY the fireactions-infra pool below,
 # and its egress firewall alone lets microVMs reach the Proxmox API
@@ -496,7 +492,7 @@ fireactions_shared_pools:
     shutdown_on_exit: true
     runner:
       name: fireactions-small
-      image: "{{ fireactions_canary_on | ternary(fireactions_canary_runner_image, fireactions_runner_image) }}"
+      image: "{{ fireactions_runner_image }}"
       image_pull_policy: IfNotPresent
       # `| int` matters: Fireactions unmarshals group_id into an int64 and
       # yaml.v3 will not coerce a quoted string.
@@ -530,7 +526,7 @@ fireactions_shared_pools:
     shutdown_on_exit: true
     runner:
       name: fireactions-medium
-      image: "{{ fireactions_canary_on | ternary(fireactions_canary_runner_image, fireactions_runner_image) }}"
+      image: "{{ fireactions_runner_image }}"
       image_pull_policy: IfNotPresent
       group_id: "{{ fireactions_github_runner_group_id | int }}"
       organization: "{{ fireactions_github_organization }}"
@@ -555,7 +551,7 @@ fireactions_shared_pools:
     shutdown_on_exit: true
     runner:
       name: fireactions-large
-      image: "{{ fireactions_canary_on | ternary(fireactions_canary_runner_image, fireactions_runner_image) }}"
+      image: "{{ fireactions_runner_image }}"
       image_pull_policy: IfNotPresent
       group_id: "{{ fireactions_github_runner_group_id | int }}"
       organization: "{{ fireactions_github_organization }}"

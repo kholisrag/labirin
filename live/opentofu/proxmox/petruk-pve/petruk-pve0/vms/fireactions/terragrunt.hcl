@@ -58,7 +58,9 @@ locals {
   hosts = {
     # 113-117 since 2026-11-27: all four hosts were recreated (the 16 vCPU apply
     # replaced them) and a fifth and sixth added, so the block is contiguous.
-    "fireactions-01" = { vm_id = 113 }
+    # containerd_disk_cache overrides the containerd disk's cache mode for one
+    # host (default "none", see vm_containerd_disk_cache below).
+    "fireactions-01" = { vm_id = 113, containerd_disk_cache = "writethrough" }
     "fireactions-02" = { vm_id = 114 }
     "fireactions-03" = { vm_id = 115 }
     "fireactions-04" = { vm_id = 116 }
@@ -95,6 +97,17 @@ locals {
   # afterwards to rebuild the pool. See the Fireactions README.
   vm_containerd_disk_size   = 100
   vm_containerd_disk_serial = "containerd"
+
+  # Cache mode of the containerd disk. Every microVM gets its own devmapper
+  # snapshot device, and the guest page cache is per device, so each microVM
+  # reads its base image blocks from this disk again: measured 475 MB read and
+  # 14 MB written by one microVM from boot to exit (2026-12-23). With "none"
+  # those reads reach the node's NVMe, which carries every VM disk. With
+  # "writethrough" the node's page cache serves the repeated reads, and writes
+  # are still on disk before they complete. Being tried on fireactions-01 first
+  # (hosts map above); a changed cache mode needs the VM stopped and started,
+  # which reboot_after_update does, so drain the host before applying.
+  vm_containerd_disk_cache = "none"
 
   vm_defaults = {
     node_name           = local.node_vars.locals.node
@@ -187,7 +200,7 @@ locals {
         datastore_id = "local-lvm"
         size         = local.vm_containerd_disk_size
         serial       = local.vm_containerd_disk_serial
-        cache        = "none"
+        cache        = local.vm_containerd_disk_cache
         discard      = "on"
         aio          = "io_uring"
         backup       = false
@@ -225,6 +238,13 @@ inputs = {
     name        = name
     vm_id       = host.vm_id
     description = format("Fireactions GitHub Actions Runner Orchestrator VM (%s)", name)
+
+    disk = [
+      local.vm_defaults.disk[0],
+      merge(local.vm_defaults.disk[1], {
+        cache = lookup(host, "containerd_disk_cache", local.vm_containerd_disk_cache)
+      }),
+    ]
 
     cloud_init = {
       datastore_id = "ssd"

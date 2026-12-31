@@ -107,6 +107,34 @@ The playbook refuses to run while the placeholders are still in place. The
 rendered `/etc/fireactions/config.yaml` contains the private key in cleartext and
 is written `0600 root:root` with `no_log: true` on the templating task.
 
+#### Rotating the App's private key
+
+GitHub accepts several keys for one App at the same time, so the old key keeps
+working until every host has the new one.
+
+1. In the App's settings, under **Private keys**, choose **Generate a private
+   key**. GitHub lists each key by its SHA256 fingerprint.
+2. Replace the PEM in the vault with `ansible-vault edit`, as above. Then check
+   that the vault holds the new key. This prints a public fingerprint, never the
+   key, and it has to match the one GitHub shows:
+
+   ```bash
+   ansible-vault view live/ansible/playbooks/fireactions/vars/vault.yaml |
+     sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' | sed 's/^ *//' |
+     openssl pkey -pubout -outform DER | openssl sha256 -binary | base64
+   ```
+
+3. Merge. The apply drains and restarts all six hosts, one at a time.
+4. Confirm the same fingerprint on **every** host, fireactions-06 included:
+
+   ```bash
+   ssh fireactions-01.internal.khol.is "sudo sed -n '/BEGIN/,/END/p' /etc/fireactions/config.yaml |
+     sed 's/^ *//' | openssl pkey -pubout -outform DER | openssl sha256 -binary | base64"
+   ```
+
+5. Only then delete the old key on GitHub, and delete the downloaded `.pem`.
+   After that, never revert the vault commit: it would restore a dead key.
+
 ### 4. Host resolution
 
 Every host has a static DHCP reservation and an internal DNS record, applied from

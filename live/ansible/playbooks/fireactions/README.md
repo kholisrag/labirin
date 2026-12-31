@@ -107,6 +107,34 @@ The playbook refuses to run while the placeholders are still in place. The
 rendered `/etc/fireactions/config.yaml` contains the private key in cleartext and
 is written `0600 root:root` with `no_log: true` on the templating task.
 
+#### Rotating the App's private key
+
+GitHub accepts several keys for one App at the same time, so the old key keeps
+working until every host has the new one.
+
+1. In the App's settings, under **Private keys**, choose **Generate a private
+   key**. GitHub lists each key by its SHA256 fingerprint.
+2. Replace the PEM in the vault with `ansible-vault edit`, as above. Then check
+   that the vault holds the new key. This prints a public fingerprint, never the
+   key, and it has to match the one GitHub shows:
+
+   ```bash
+   ansible-vault view live/ansible/playbooks/fireactions/vars/vault.yaml |
+     sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' | sed 's/^ *//' |
+     openssl pkey -pubout -outform DER | openssl sha256 -binary | base64
+   ```
+
+3. Merge. The apply drains and restarts all six hosts, one at a time.
+4. Confirm the same fingerprint on **every** host, fireactions-06 included:
+
+   ```bash
+   ssh fireactions-01.internal.khol.is "sudo sed -n '/BEGIN/,/END/p' /etc/fireactions/config.yaml |
+     sed 's/^ *//' | openssl pkey -pubout -outform DER | openssl sha256 -binary | base64"
+   ```
+
+5. Only then delete the old key on GitHub, and delete the downloaded `.pem`.
+   After that, never revert the vault commit: it would restore a dead key.
+
 ### 4. Host resolution
 
 Every host has a static DHCP reservation and an internal DNS record, applied from
@@ -203,13 +231,13 @@ Four tiers are defined in `vars/main.yaml`. Pick one with `runs-on`:
 
 | Tier | `runs-on` | Registers with | vCPU | RAM ceiling | Replicas/host | Idle cost | All busy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| small | `fireactions-small` | `<org>` org | 2 | 4 GiB | 8 | ~4.8 GiB | 20 GiB |
-| medium | `fireactions-medium` | `<org>` org | 4 | 8 GiB | 1 | ~0.7 GiB | 8 GiB |
+| small | `fireactions-small` | `<org>` org | 2 | 4 GiB | 4 | ~2.4 GiB | 10 GiB |
+| medium | `fireactions-medium` | `<org>` org | 4 | 8 GiB | 2 | ~1.4 GiB | 16 GiB |
 | large | `fireactions-large` | `<org>` org | 8 | 12 GiB | 1 | ~0.8 GiB | 12 GiB |
-| | | | | | **10 per host** | **~6.3 GiB** | **40 GiB** |
+| | | | | | **7 per host** | **~4.6 GiB** | **38 GiB** |
 
-`replicas` is per-host, so with four hosts deployed the concurrency is 4×: **32
-`small` runners org-wide**, plus 4 each of `medium` and `large` — with every
+`replicas` is per-host, so with five shared hosts the concurrency is 5×: **20
+`small` runners org-wide**, plus 10 `medium` and 5 `large` — with every
 host on the shared labels. A host held as a canary is not, and § *The canary*
 below has the figures for that.
 
@@ -250,7 +278,7 @@ The switch is `host_vars/fireactions_vm_06.yaml` beside the fireactions
 inventory, setting `fireactions_infra_host: true` (the canary's mechanism, but
 permanent). That host's `fireactions_pools` resolves to `fireactions_infra_pools`
 alone: 3 microVMs of the small shape, labels `self-hosted` and
-`fireactions-infra`. The shared tiers lose one host, 6 `small`, 2 `medium` and 1
+`fireactions-infra`. The shared tiers lose one host, 4 `small`, 2 `medium` and 1
 `large`.
 
 **This pool is trying the Ubuntu 26.04 runner image**, set by
@@ -416,12 +444,11 @@ $ ps -eo rss,args | grep [f]irecracker      # RSS in MiB
 ```
 
 So budget against the idle floor (always paid) and the measured busy figure, not
-against `mem_size_mib`. With all 8 `small` working that is 20 GiB, plus ~1.5 GiB
-of idle `medium`/`large` and ~2 GiB of host — **~24 GiB of 32, with ~8 GiB
-spare**. This is the first sizing here that needs no overcommit at all. There is
-no swap and `vm.overcommit_memory` is `0` (heuristic), so a breach would take out
-a microVM via the OOM killer rather than the host. Check `free -m` after raising
-a tier.
+against `mem_size_mib`. With every tier busy that is ~38 GiB plus ~2 GiB of host,
+**more than the 32 GiB a host has**, so this sizing overcommits. There is no swap
+and `vm.overcommit_memory` is `0` (heuristic), so a breach takes out a microVM via
+the OOM killer rather than the host. That happened to a busy `large` on each of
+two hosts on 2026-12-30. Check `free -m` after raising a tier.
 
 `small` keeps its 4 GiB ceiling rather than being trimmed to buy more replicas —
 busy jobs measure 2.0–2.5 GiB, so 3 GiB would start OOM-killing real work.

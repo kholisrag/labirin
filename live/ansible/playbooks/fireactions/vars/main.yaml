@@ -362,18 +362,16 @@ fireactions_infra_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fire
 # microVMs that actually hold a job):
 #
 #                                         idle floor    all busy (measured)
-#   small       2 vCPU x  4 GiB x 6    =     ~3.6 GiB          15 GiB
+#   small       2 vCPU x  4 GiB x 4    =     ~2.4 GiB          10 GiB
 #   medium      4 vCPU x  8 GiB x 2    =     ~1.4 GiB          16 GiB
 #   large       8 vCPU x 12 GiB x 1    =     ~0.8 GiB          12 GiB
 #   ---------------------------------------------------------------------
-#   total                        9 VMs      ~5.8 GiB          43 GiB
+#   total                        7 VMs      ~4.6 GiB          38 GiB
 #
-# In practice only the small tier is ever busy (see below), so the number to
-# check against 32 GiB is 20 GiB of small + ~1.5 GiB of idle medium/large + ~2
-# GiB of host = ~24 GiB, leaving ~8 GiB spare with every small runner working.
-# That is the first time this budget has NOT needed overcommit. There is no swap
-# and vm.overcommit_memory is 0 (heuristic), so a breach takes out a microVM via
-# the OOM killer rather than the host. Watch `free -m` after raising a tier.
+# All busy at once is still more than 32 GiB, so this budget overcommits. It has
+# been breached: on 2026-12-30 the OOM killer took a busy large on each of two
+# hosts. There is no swap and vm.overcommit_memory is 0 (heuristic), so a breach
+# takes out a microVM rather than the host. Watch `free -m` after raising a tier.
 #
 # CPU, NOT MEMORY, IS NOW THE BINDING CONSTRAINT. With ~5 jobs running at once,
 # `vmstat` on a host showed 84% guest time and 1-2% idle - already saturated
@@ -383,7 +381,7 @@ fireactions_infra_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fire
 # converting queue wait into slower wall-clock per job. Real headroom past this
 # point means another Fireactions host, not a bigger number here.
 #
-# The small tier is sized 8 per host = 32 org-wide across four hosts because
+# The small tier was once sized 8 per host = 32 org-wide across four hosts because
 # the org targets it - 12 `runs-on` declarations across security.yml (7),
 # release.yml (3), ci.yml and pr-title-lint.yml, and zero targeting medium or
 # large. Concurrent PRs stack that fan-out, which is what still queued at 5.
@@ -483,12 +481,15 @@ fireactions_infra_pools:
 
 fireactions_shared_pools:
   - name: fireactions-small
-    # 6 per host = 24 org-wide across four hosts. Every ordinary job targets this.
-    # Cut from 8 on 2026-11-27 with the hosts going 8 -> 16 vCPU: at 8 the pools
-    # asked 4x the host's CPU and jobs timed out under CPU stall (see the CPU note
-    # in the OpenTofu unit). Lower than 6 brings back the queueing measured at 5
-    # (fan-out note above); raise only after checking /proc/pressure/cpu.
-    replicas: 6
+    # 4 per host = 20 org-wide across the five shared hosts. Every ordinary job
+    # targets this. Cut from 8 to 6 on 2026-11-27 with the hosts going 8 -> 16
+    # vCPU: at 8 the pools asked 4x the host's CPU and jobs timed out under CPU
+    # stall (see the CPU note in the OpenTofu unit). Cut from 6 to 4 on
+    # 2026-12-31: the hosts share one NVMe, and jobs lost their runner while it
+    # was saturated. Unproven as a fix, and jobs queued when this was 5 (fan-out
+    # note above): watch both, and raise only after checking /proc/pressure/io
+    # and /proc/pressure/cpu.
+    replicas: 4
     shutdown_on_exit: true
     runner:
       name: fireactions-small

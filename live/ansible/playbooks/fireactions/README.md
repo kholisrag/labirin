@@ -285,7 +285,9 @@ alone: 3 microVMs of the small shape, labels `self-hosted` and
 `fireactions_infra_runner_image` in `vars/main.yaml`; every other pool stays on
 24.04. To go back, set the pool's `image` to `fireactions_runner_image` and
 merge: only fireactions-06 drains and restarts, and it pulls the 24.04 image
-from Harbor again. The image repository's bump job does not move this tag.
+from Harbor again. The image repository's bump job moves this tag in the same
+pull request as `fireactions_runner_image`, so merging one restarts this host
+too: do not merge it during a long garwa-app `infra-apply`.
 
 **Rolling it out takes two applies, in this order.** Merging runs the
 unattended `--tags fireactions`, which moves the host's pools; the firewall is

@@ -1,0 +1,57 @@
+---
+# ============================================
+# 9router - the AI gateway
+# ============================================
+# One Compose stack, one service, created through 1Panel's own API - the same
+# shape as ../athens, ../gha-cache and ../semaphore. 1Panel decides where the
+# files live, so the paths below mirror its choice rather than making one.
+#
+# Variables are `ninerouter_*` because a variable name cannot start with a digit.
+
+# https://github.com/decolua/9router/releases - image tags carry no `v`.
+#
+# READ THE ADVISORIES BEFORE MOVING THIS, IN EITHER DIRECTION:
+# https://github.com/decolua/9router/security/advisories
+# Several 2026 ones let a caller spend the stored provider credentials without
+# an API key. The README has the smoke test to run after a bump.
+ninerouter_version: 0.6.13
+
+ninerouter_compose_name: 9router
+ninerouter_container_name: 9router
+
+# {DataDir} is /opt/1panel on this install.
+ninerouter_compose_dir: /opt/1panel/docker/compose/{{ ninerouter_compose_name }}
+ninerouter_compose_file: "{{ ninerouter_compose_dir }}/docker-compose.yml"
+
+# SQLite, its backups, and every provider credential added in the dashboard.
+# The image's entrypoint chowns this to `node` at each start, so unlike the
+# other stacks here there is no ownership task.
+ninerouter_data_dir: "{{ ninerouter_compose_dir }}/data"
+
+# An Unbound alias onto the 1Panel host, declared in ../opnsense/vars/vault.yaml.
+ninerouter_host: "{{ vault_9router_host }}"
+ninerouter_base_url: "https://{{ ninerouter_host }}"
+
+# Loopback ONLY, and it is load-bearing: OpenResty runs with
+# `network_mode: host`, so it reaches this and nothing on the LAN does. Without
+# the proxy in front there is no TLS, and no forwarding header either.
+ninerouter_bind_address: 127.0.0.1
+
+# 3700 continues 3300 / 3400 / 3500 / 3600. Kept in step by hand with the
+# `upstream` in ../1panel/vars/main.yaml. The container listens on 20128.
+ninerouter_port: 3700
+
+# ============================================
+# Its own credentials
+# ============================================
+# INITIAL_PASSWORD is the dashboard login until one is set in the UI, after
+# which the stored hash wins. Without it a fresh install refuses remote login.
+ninerouter_initial_password: "{{ vault_9router_initial_password }}"
+
+# Signs the dashboard session cookie. Changing it signs everyone out.
+ninerouter_jwt_secret: "{{ vault_9router_jwt_secret }}"
+
+# Both have PUBLIC defaults upstream. They are inputs to the API keys the
+# dashboard issues, so set them once and leave them.
+ninerouter_api_key_secret: "{{ vault_9router_api_key_secret }}"
+ninerouter_machine_id_salt: "{{ vault_9router_machine_id_salt }}"

@@ -1,0 +1,245 @@
+---
+- name: Install 9router as a 1Panel compose stack
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    # Anchored on the tree's layout rather than the word "labirin", so it works
+    # from a worktree - see ../semaphore/install-semaphore.yaml.
+    ansible_python_interpreter: "{{ playbook_dir | regex_replace('/live/ansible/.*$', '') }}/.labirin_venv/bin/python3"
+
+    # Written by 1Panel beside the compose file. Compose expands `$` and strips
+    # quotes in here, which the assertion below guards against.
+    ninerouter_compose_env: |
+      INITIAL_PASSWORD={{ ninerouter_initial_password }}
+      JWT_SECRET={{ ninerouter_jwt_secret }}
+      API_KEY_SECRET={{ ninerouter_api_key_secret }}
+      MACHINE_ID_SALT={{ ninerouter_machine_id_salt }}
+
+  vars_files:
+    - vars/main.yaml
+    - vars/vault.yaml
+    # panel_api_base / panel_api_key live with the other 1Panel API work.
+    - ../1panel/vars/main.yaml
+    - ../1panel/vars/vault.yaml
+
+  module_defaults:
+    ansible.builtin.uri:
+      validate_certs: true
+      body_format: json
+      status_code: 200
+
+  tasks:
+    # Upstream falls back to a published default for three of the four, so an
+    # empty value would start cleanly and be insecure rather than fail.
+    - name: Validate the secrets
+      ansible.builtin.assert:
+        that:
+          - panel_api_key | default('') | length > 0
+          - ninerouter_secrets | select('match', '^[A-Za-z0-9_-]{24,}$') | list | length == 4
+        fail_msg: >-
+          panel_api_key is missing, or one of 9router's four secrets is not at
+          least 24 characters of [A-Za-z0-9_-]. Docker Compose parses the
+          stack's .env itself, so anything else may not survive it. See
+          README.md for the generator command.
+      vars:
+        ninerouter_secrets:
+          - "{{ ninerouter_initial_password }}"
+          - "{{ ninerouter_jwt_secret }}"
+          - "{{ ninerouter_api_key_secret }}"
+          - "{{ ninerouter_machine_id_salt }}"
+      no_log: true
+      tags:
+        - always
+
+    # md5("1panel" + <api key> + <unix timestamp>). The timestamp is its own
+    # fact on purpose: inlined, the lookup runs twice and can straddle a second
+    # - see ../1panel/manage-websites.yaml.
+    - name: Read the 1Panel API timestamp
+      ansible.builtin.set_fact:
+        onepanel_api_timestamp: "{{ lookup('pipe', 'date +%s') }}"
+      tags:
+        - always
+
+    - name: Build the 1Panel API authentication headers
+      ansible.builtin.set_fact:
+        onepanel_api_headers:
+          1Panel-Token: "{{ ('1panel' ~ panel_api_key ~ onepanel_api_timestamp) | hash('md5') }}"
+          1Panel-Timestamp: "{{ onepanel_api_timestamp }}"
+      no_log: true
+      tags:
+        - always
+
+    # ===== DISCOVERY =====
+    - name: List the existing compose stacks
+      ansible.builtin.uri:
+        url: "{{ panel_api_base }}/api/v2/containers/compose/search"
+        method: POST
+        headers: "{{ onepanel_api_headers }}"
+        body:
+          page: 1
+          pageSize: 200
+      register: onepanel_composes
+      changed_when: false
+      # Read-only, so it runs under --check too.
+      check_mode: false
+      tags:
+        - 9router
+
+    # 1Panel answers an auth failure with HTTP 200 and a non-200 body code.
+    - name: Assert the 1Panel API accepted the request
+      ansible.builtin.assert:
+        that:
+          - onepanel_composes.json.code | default(0) == 200
+          - onepanel_composes.json.data is not none
+        fail_msg: >-
+          1Panel rejected the request
+          (code={{ onepanel_composes.json.code | default('?') }},
+          message={{ onepanel_composes.json.message | default('') | trim or 'none' }}).
+          Check, in order: the API key is enabled in Panel Settings; this
+          workstation's IP is in its allowlist; the key in
+          ../1panel/vars/vault.yaml is current; the clocks agree.
+      tags:
+        - 9router
+
+    # ===== PREFLIGHT =====
+    - name: List the published container ports
+      ansible.builtin.uri:
+        url: "{{ panel_api_base }}/api/v2/containers/search"
+        method: POST
+        headers: "{{ onepanel_api_headers }}"
+        body:
+          page: 1
+          pageSize: 300
+          name: ""
+          state: all
+          orderBy: name
+          order: "null"
+          filters: ""
+          excludeAppStore: false
+      register: onepanel_containers
+      changed_when: false
+      check_mode: false
+      tags:
+        - 9router
+
+    # A published port reads as "127.0.0.1:3700->20128/tcp". Host side only.
+    - name: Find the containers already publishing the host port
+      ansible.builtin.set_fact:
+        onepanel_port_owners: "{{ onepanel_port_owners | default([]) + [item.name] }}"
+      loop: "{{ onepanel_containers.json.data['items'] | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when:
+        - item.name != ninerouter_container_name
+        - item.ports | default([], true) | select('search', ':' ~ ninerouter_port ~ '->') | list | length > 0
+      tags:
+        - 9router
+
+    - name: Assert the host port is free
+      ansible.builtin.assert:
+        that:
+          - onepanel_port_owners | default([]) | length == 0
+        fail_msg: >-
+          Host port {{ ninerouter_port }} is already published by
+          {{ onepanel_port_owners | default([]) | join(', ') }}. Pick another
+          ninerouter_port, and change the `upstream` in ../1panel/vars/main.yaml
+          with it.
+      tags:
+        - 9router
+
+    - name: Record whether the stack already exists
+      ansible.builtin.set_fact:
+        ninerouter_exists: >-
+          {{ ninerouter_compose_name in (onepanel_composes.json.data['items'] | default([], true) | map(attribute='name') | list) }}
+      tags:
+        - 9router
+
+    # ===== STACK =====
+    # Create and update are different endpoints and neither does the other's job.
+    - name: Create the 9router compose stack
+      ansible.builtin.uri:
+        url: "{{ panel_api_base }}/api/v2/containers/compose"
+        method: POST
+        headers: "{{ onepanel_api_headers }}"
+        body:
+          name: "{{ ninerouter_compose_name }}"
+          from: edit
+          file: "{{ lookup('template', 'templates/docker-compose.yml.j2') }}"
+          env: "{{ ninerouter_compose_env }}"
+          forcePull: false
+      when: not ninerouter_exists | bool
+      register: ninerouter_created
+      # A rejected body still answers HTTP 200.
+      failed_when:
+        - not ninerouter_created.skipped | default(false)
+        - ninerouter_created.json.code | default(0) != 200
+      changed_when: true
+      no_log: true
+      tags:
+        - 9router
+
+    - name: Update the 9router compose stack
+      ansible.builtin.uri:
+        url: "{{ panel_api_base }}/api/v2/containers/compose/update"
+        method: POST
+        headers: "{{ onepanel_api_headers }}"
+        body:
+          name: "{{ ninerouter_compose_name }}"
+          # `path` is what gets `docker compose up`; `detailPath` is the file
+          # the new content is written to.
+          path: "{{ ninerouter_compose_file }}"
+          detailPath: "{{ ninerouter_compose_file }}"
+          content: "{{ lookup('template', 'templates/docker-compose.yml.j2') }}"
+          env: "{{ ninerouter_compose_env }}"
+          forcePull: false
+      when: ninerouter_exists | bool
+      register: ninerouter_updated
+      failed_when:
+        - not ninerouter_updated.skipped | default(false)
+        - ninerouter_updated.json.code | default(0) != 200
+      changed_when: true
+      no_log: true
+      tags:
+        - 9router
+
+    # ===== CONVERGENCE =====
+    # Both endpoints return before the work is done, so poll until the container
+    # is running THIS version - after a bump the old one is still up for a while.
+    - name: Wait for the container to be running the pinned version
+      ansible.builtin.uri:
+        url: "{{ panel_api_base }}/api/v2/containers/search"
+        method: POST
+        headers: "{{ onepanel_api_headers }}"
+        body:
+          page: 1
+          pageSize: 300
+          name: "{{ ninerouter_container_name }}"
+          state: all
+          orderBy: name
+          order: "null"
+          filters: ""
+          excludeAppStore: false
+      register: ninerouter_status
+      until: >-
+        ninerouter_status.json.data['items'] | default([], true)
+        | selectattr('name', 'equalto', ninerouter_container_name)
+        | selectattr('state', 'equalto', 'running')
+        | selectattr('imageName', 'equalto', 'decolua/9router:' ~ ninerouter_version)
+        | list | length == 1
+      retries: 60
+      delay: 5
+      changed_when: false
+      when: not ansible_check_mode
+      tags:
+        - 9router
+
+    - name: Display post-install instructions
+      ansible.builtin.debug:
+        msg:
+          - "9router {{ ninerouter_version }} is running as the 1Panel compose stack '{{ ninerouter_compose_name }}'"
+          - "Listening : {{ ninerouter_bind_address }}:{{ ninerouter_port }} on the 1Panel VM (loopback only)"
+          - "Data      : {{ ninerouter_data_dir }}"
+          - "Reachable only once 1panel/manage-websites.yaml and 1panel/manage-waf-overrides.yaml have run."
+      tags:
+        - always

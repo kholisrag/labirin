@@ -1,0 +1,47 @@
+{{ ansible_managed | comment }}
+# Managed by live/ansible/playbooks/9router/install-9router.yaml
+# Rewritten in full on every run - edits made in the 1Panel dashboard are lost.
+#
+# Every secret is referenced as ${...} and lives in the .env 1Panel writes
+# beside this file, so the panel's compose page carries no credentials.
+services:
+  {{ ninerouter_container_name }}:
+    image: decolua/9router:{{ ninerouter_version }}
+    container_name: {{ ninerouter_container_name }}
+    restart: always
+
+    # Loopback only - see ninerouter_bind_address in vars/main.yaml.
+    ports:
+      - "{{ ninerouter_bind_address }}:{{ ninerouter_port }}:20128"
+
+    # No `networks:` key: it talks to nothing else on this box, and joining
+    # 1panel-network would put every other stack in reach of the container
+    # holding the provider credentials.
+
+    volumes:
+      - {{ ninerouter_data_dir }}:/app/data
+
+    environment:
+      DATA_DIR: /app/data
+      BASE_URL: "{{ ninerouter_base_url }}"
+      NEXT_PUBLIC_BASE_URL: "{{ ninerouter_base_url }}"
+      # TLS terminates at OpenResty, so the app cannot infer this by itself.
+      AUTH_COOKIE_SECURE: "true"
+
+      INITIAL_PASSWORD: ${INITIAL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      API_KEY_SECRET: ${API_KEY_SECRET}
+      MACHINE_ID_SALT: ${MACHINE_ID_SALT}
+
+      # REQUIRE_API_KEY is deliberately absent. Upstream documents it, and
+      # nothing in 0.6.13 reads it: the control is the `requireApiKey` setting
+      # in the dashboard, on by default. Setting it here would look like a
+      # guarantee and be none.
+
+    healthcheck:
+      # Unauthenticated liveness route. Alpine base, so wget is present.
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:20128/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

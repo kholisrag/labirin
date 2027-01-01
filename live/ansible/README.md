@@ -40,6 +40,7 @@ private wildcard zone served by Unbound on OPNsense, which is not a public zone.
 > | `<goproxy-host>` | `vault_athens_goproxy_host` | `athens` |
 > | `<cache-host>` | `vault_gha_cache_host` | `gha-cache` |
 > | `<grafana-host>` / `<prometheus-host>` | `vault_grafana_host` / `vault_prometheus_host` | `monitoring` |
+> | `<aigateway-host>` | `vault_9router_host` | `9router` |
 >
 > **A name has exactly one home.** A playbook that needs another service's name
 > cross-loads that service's vault in its `vars_files` rather than keeping a
@@ -196,7 +197,7 @@ ansible-playbook -i live/ansible/inventories/petruk-pve/petruk-pve0/pve-vms/1pan
 
 Declared in this tree and reconciled by a playbook: OPNsense Unbound host
 overrides and aliases; 1Panel reverse-proxy websites, PostgreSQL databases and
-WAF rule overrides; the `athens`, `gha-cache` and `monitoring` compose stacks;
+WAF rule overrides; the `athens`, `gha-cache`, `monitoring` and `9router` compose stacks;
 `node_exporter` on the fireactions hosts; fireactions pools and their runner
 image pin; Harbor, RustFS, PVE, cloudflared and cantrik-ci.
 

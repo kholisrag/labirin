@@ -21,6 +21,7 @@
     - ../gha-cache/vars/vault.yaml
     - ../monitoring/vars/vault.yaml
     - ../semaphore/vars/vault.yaml
+    - ../9router/vars/vault.yaml
 
   module_defaults:
     ansible.builtin.uri:

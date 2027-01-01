@@ -73,6 +73,7 @@
     - ../rustfs/vars/vault.yaml
     - ../gha-cache/vars/vault.yaml
     - ../harbor/vars/vault.yaml
+    - ../9router/vars/vault.yaml
 
   handlers:
     # 1pwaf loads its rule files at worker start (`lua_code_cache on`), so an

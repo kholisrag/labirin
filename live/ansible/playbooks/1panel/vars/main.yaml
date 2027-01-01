@@ -257,6 +257,22 @@ onepanel_websites:
       - domain: "{{ vault_semaphore_host }}"
         port: 80
 
+  # 9router, the AI gateway - see live/ansible/playbooks/9router/. A compose
+  # stack on THIS box, published to loopback, so 127.0.0.1 for the same reason
+  # as Athens above. 3700 is kept in step by hand with ninerouter_port in
+  # ../../9router/vars/main.yaml.
+  #
+  # It also needs its entry in onepanel_waf_no_body_scan_sites below, or
+  # ordinary prompts are answered with the WAF's 403 page.
+  - primary_domain: "{{ vault_9router_host }}"
+    remark: 9router AI Gateway
+    upstream: http://127.0.0.1:3700
+    # Unbuffered SSE, long timeouts, and headers its API-key check relies on.
+    proxy_template: proxy-9router.conf.j2
+    domains:
+      - domain: "{{ vault_9router_host }}"
+        port: 80
+
   # ------------------------------------------------------------------
   # Brought under management by the July 2026 drift scan. All three were
   # created by hand in the dashboard and had been serving for months with
@@ -389,6 +405,9 @@ onepanel_waf_no_body_scan_sites:
   - "{{ vault_rustfs_s3_host }}"
   - "{{ vault_gha_cache_host }}"
   - "{{ vault_harbor_registry_host }}"
+  # Not binary, but the same conclusion: a prompt is free text that routinely
+  # contains SQL, HTML and shell, which is what these modules look for.
+  - "{{ vault_9router_host }}"
 
 # The modules to turn off on those sites. All three read attacker-controlled
 # request data through injection heuristics: `sql` and `xss` via libinjection,

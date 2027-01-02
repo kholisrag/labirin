@@ -316,7 +316,7 @@ fireactions_registry_mirror: "{{ vault_harbor_registry_host }}"
 # exited it, and the microVM shut down ~60s after boot. The pools ran
 # upstream's hostinger/fireactions-images ubuntu24.04:20261117070438 as an
 # escape hatch until this rebuild landed.
-fireactions_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo }}:1ca2c98f76f2c821f3b5461a5862b219d3c6b806366575f333b3b9680fdb09fb-c68d148"
+fireactions_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo }}:1ca2c98f76f2c821f3b5461a5862b219d3c6b806366575f333b3b9680fdb09fb-feead0c"
 
 # The Ubuntu 26.04 trial, on the fireactions-infra pool only. It is the first
 # time that image boots under Firecracker and runs real jobs. That pool is a
@@ -328,7 +328,7 @@ fireactions_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireaction
 # The image repository's labirin-bump job moves this tag together with
 # fireactions_runner_image, in one pull request. It leaves a tag of another
 # shape alone. The vaulted path ends in ubuntu24.04.
-fireactions_infra_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo | replace('ubuntu24.04', 'ubuntu26.04') }}:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd-c68d148"
+fireactions_infra_runner_image: "{{ fireactions_registry_mirror }}/{{ vault_fireactions_runner_image_repo | replace('ubuntu24.04', 'ubuntu26.04') }}:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd-feead0c"
 
 # --------------------------------------------
 # Pools
